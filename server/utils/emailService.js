@@ -64,7 +64,7 @@ const buildGoogleCalendarUrl = (appointment) => {
     `Focus: ${consultationFocus}`,
     notes ? `Requirements: "${notes}"` : ``,
     `---`,
-    `Manage booking in Ethnique Admin: http://localhost:5173/admin/appointments`,
+    `Manage booking in Ethnique Admin: ${(process.env.CLIENT_URL || "https://www.theethnique.com").replace(/\/+$/, "")}/admin/appointments`,
   ]
     .filter(Boolean)
     .join("\n");

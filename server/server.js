@@ -29,6 +29,8 @@ connectDB();
 const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:3000",
+  "https://theethnique.com",
+  "https://www.theethnique.com",
   "https://ethnique.netlify.app",
   process.env.CLIENT_URL,
 ].filter(Boolean);

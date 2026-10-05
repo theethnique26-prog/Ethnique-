@@ -15,6 +15,7 @@ import {
   Crown,
 } from "lucide-react";
 import customerApi from "../../services/customerApi";
+import { API_BASE } from "../../services/apiConfig";
 import toast from "react-hot-toast";
 
 const AdminAppointments = () => {
@@ -45,7 +46,7 @@ const AdminAppointments = () => {
 
   const handleStatusChange = async (id, newStatus) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/appointments/${id}`, {
+      const res = await fetch(`${API_BASE}/appointments/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
