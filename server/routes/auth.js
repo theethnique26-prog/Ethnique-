@@ -349,9 +349,10 @@ router.post("/send-otp", otpSendLimiter, async (req, res) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            variables_values: otp,
-            route: "otp",
+            route: "q",
+            message: `Your Ethnique verification code is ${otp}. Valid for 5 minutes. Please do not share this code.`,
             numbers: cleanedDigits,
+            flash: 0,
           }),
         });
         const smsData = await smsRes.json();
@@ -383,7 +384,7 @@ router.post("/send-otp", otpSendLimiter, async (req, res) => {
     const responseMessage = smsDelivered
       ? `Verification code sent to +91 ${cleanedDigits} via SMS`
       : gatewayMessage
-      ? `Code generated. Fast2SMS requires website verification for SMS delivery — your OTP is logged in the server terminal: ${otp}`
+      ? `Verification code: ${gatewayMessage}`
       : `Verification code sent to +91 ${cleanedDigits}`;
 
     return res.json({
