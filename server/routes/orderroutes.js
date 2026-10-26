@@ -4,6 +4,10 @@ const router = express.Router();
 const Order = require("../models/Order");
 const adminAuth = require("../middleware/Adminauth");
 const authMiddleware = require("../middleware/authMiddleware");
+const {
+  sendOrderPlacedNotifications,
+  sendOrderCancelledNotification,
+} = require("../utils/emailService");
 
 // =====================================
 // GET ALL ORDERS
@@ -122,6 +126,11 @@ router.post("/",authMiddleware, async (req, res) => {
       .populate("customer", "name email")
       .populate("items.product");
 
+    // Dispatch automated order confirmation emails (Client & Admin)
+    sendOrderPlacedNotifications(populatedOrder).catch((err) =>
+      console.warn("Async order creation email warning:", err.message)
+    );
+
     res.status(201).json({
       success: true,
       order: populatedOrder,
@@ -141,20 +150,36 @@ router.post("/",authMiddleware, async (req, res) => {
 // =====================================
 router.put("/:id/status", adminAuth, async (req, res) => {
   try {
-    const { orderStatus } = req.body;
+    const { orderStatus, cancellationReason } = req.body;
+
+    const updateFields = { orderStatus };
+    if (orderStatus === "Cancelled") {
+      updateFields.cancellationReason =
+        cancellationReason || "Order cancelled by store administrator";
+      updateFields.cancelledAt = new Date();
+      updateFields.cancelledBy = "Admin";
+    }
 
     const order = await Order.findByIdAndUpdate(
-  req.params.id,
-  { orderStatus },
-  { new: true }
-)
-.populate("customer", "name email")
-.populate("items.product");
+      req.params.id,
+      updateFields,
+      { new: true }
+    )
+      .populate("customer", "name email")
+      .populate("items.product");
+
     if (!order) {
       return res.status(404).json({
         success: false,
         message: "Order not found",
       });
+    }
+
+    // If order was cancelled, dispatch automated cancellation email to customer
+    if (orderStatus === "Cancelled") {
+      sendOrderCancelledNotification(order, updateFields.cancellationReason).catch(
+        (err) => console.warn("Async cancellation email warning:", err.message)
+      );
     }
 
     res.json({

@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { FaInstagram } from "react-icons/fa";
 import { Link, useNavigate } from "react-router-dom";
-import { API_BASE } from "../services/apiConfig.js";
+import { API_BASE, getShareableUrl } from "../services/apiConfig.js";
 import { CartContext } from "../context/CartContext";
 import { WishlistContext } from "../context/Wishlistcontext";
 import { CountryContext } from "../context/CoutryContext";
@@ -261,8 +261,9 @@ function Reels() {
 
   const handleShare = (e, reel) => {
     e.stopPropagation();
+    const shareUrl = getShareableUrl("/reels");
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
+      navigator.clipboard.writeText(shareUrl);
       toast.success("Story link copied to clipboard!");
     } else {
       toast.success("Sharing Ethnique Lookbook story");

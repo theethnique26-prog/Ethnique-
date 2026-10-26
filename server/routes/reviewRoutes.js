@@ -1,6 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const Review = require("../models/Review");
+const Order = require("../models/Order");
+const User = require("../models/User");
 const adminAuth = require("../middleware/Adminauth");
 
 // Initial Seed Reviews
@@ -96,6 +98,135 @@ router.get("/admin", adminAuth, async (req, res) => {
 });
 
 // =====================================
+// 2.5 GET ORDER CONTEXT FOR FEEDBACK (Public)
+// =====================================
+router.get("/order-context/:orderRef", async (req, res) => {
+  try {
+    const { orderRef } = req.params;
+    let order = null;
+
+    if (orderRef && orderRef.match(/^[0-9a-fA-F]{24}$/)) {
+      order = await Order.findById(orderRef).populate("customer", "name email");
+    }
+
+    if (!order && orderRef) {
+      const cleanRef = orderRef.trim().toUpperCase();
+      const allOrders = await Order.find()
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .populate("customer", "name email");
+
+      order = allOrders.find(
+        (o) =>
+          o._id.toString().toUpperCase().endsWith(cleanRef) ||
+          (o.waybill && o.waybill.toUpperCase() === cleanRef)
+      );
+    }
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    res.json({
+      success: true,
+      order: {
+        _id: order._id,
+        orderRef: order._id.toString().slice(-6).toUpperCase(),
+        customerName: order.shippingAddress?.fullName || order.customer?.name || "",
+        location:
+          [order.shippingAddress?.city, order.shippingAddress?.state]
+            .filter(Boolean)
+            .join(", ") || "India",
+        items: (order.items || []).map((i) => ({
+          name: i.name,
+          image: i.image,
+          price: i.price,
+        })),
+        orderStatus: order.orderStatus,
+        phone: order.shippingAddress?.phone || "",
+      },
+    });
+  } catch (error) {
+    console.error("GET ORDER CONTEXT ERROR:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// =====================================
+// 2.6 CUSTOMER FEEDBACK SUBMISSION (Public)
+// =====================================
+router.post("/feedback", async (req, res) => {
+  try {
+    const {
+      name,
+      location,
+      occasion,
+      short,
+      full,
+      rating,
+      orderRef,
+      orderId,
+      phone,
+      email,
+      productName,
+    } = req.body;
+
+    if (!name || (!short && !full)) {
+      return res.status(400).json({
+        success: false,
+        message: "Your name and feedback are required.",
+      });
+    }
+
+    const shortText = short && short.trim() ? short.trim() : (full ? full.trim().slice(0, 80) : "Cherished drape experience");
+    const fullText = full && full.trim() ? full.trim() : shortText;
+
+    const review = new Review({
+      name: name.trim(),
+      location: location ? location.trim() : "India",
+      occasion: occasion ? occasion.trim() : "Festive Drape",
+      short: shortText,
+      full: fullText,
+      rating: Math.min(5, Math.max(1, Number(rating) || 5)),
+      featured: false,
+      isActive: false, // Default false: Pending Admin Approval!
+      isCustomerFeedback: true,
+      orderRef: orderRef ? String(orderRef).trim().toUpperCase() : "",
+      orderId: orderId && orderId.match(/^[0-9a-fA-F]{24}$/) ? orderId : undefined,
+      customerPhone: phone ? String(phone).trim() : "",
+      customerEmail: email ? String(email).trim() : "",
+      productName: productName ? String(productName).trim() : "",
+    });
+
+    await review.save();
+
+    // Reward customer with +100 Privilege Club Points if order is linked to their account
+    if (orderId && orderId.match(/^[0-9a-fA-F]{24}$/)) {
+      try {
+        const orderDoc = await Order.findById(orderId);
+        if (orderDoc && orderDoc.customer) {
+          await User.findByIdAndUpdate(orderDoc.customer, {
+            $inc: { loyaltyPoints: 100 },
+          });
+        }
+      } catch (err) {
+        console.error("Error crediting 100 loyalty points:", err.message);
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      message:
+        "Thank you! Your feedback has been received and +100 Privilege Points have been unlocked. Our team will review your story to feature it on our homepage.",
+      review,
+    });
+  } catch (error) {
+    console.error("SUBMIT CUSTOMER FEEDBACK ERROR:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// =====================================
 // 3. CREATE REVIEW (Admin or Patron)
 // =====================================
 router.post("/", adminAuth, async (req, res) => {
@@ -144,6 +275,28 @@ router.patch("/:id/toggle", adminAuth, async (req, res) => {
     }
 
     review.isActive = !review.isActive;
+    await review.save();
+
+    res.json({
+      success: true,
+      review,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// =====================================
+// 4.5 TOGGLE REVIEW FEATURED STATUS (Admin)
+// =====================================
+router.patch("/:id/feature", adminAuth, async (req, res) => {
+  try {
+    const review = await Review.findById(req.params.id);
+    if (!review) {
+      return res.status(404).json({ success: false, message: "Review not found" });
+    }
+
+    review.featured = !review.featured;
     await review.save();
 
     res.json({

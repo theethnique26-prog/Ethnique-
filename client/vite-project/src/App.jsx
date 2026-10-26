@@ -31,6 +31,7 @@ import ShippingPage from "./pages/ShippingPage.jsx";
 import ReturnsPage from "./pages/ReturnsPage.jsx";
 import LoyaltyPage from "./pages/loyalty.jsx";
 import Profile from "./pages/profile.jsx";
+import FeedbackPage from "./pages/FeedbackPage.jsx";
 import Homepage from "./pages/admin/AdminHomepage.jsx";
 import Banners from "./pages/admin/Banners.jsx";
 
@@ -107,6 +108,10 @@ function AppContent() {
       path="/profile"
       element={<Profile />}
     />
+      <Route
+        path="/feedback"
+        element={<FeedbackPage />}
+      />
 
       {/* Admin Routes */}
      <Route

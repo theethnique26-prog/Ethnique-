@@ -128,7 +128,7 @@ const Navbar = () => {
           shadow-[0_4px_30px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_30px_rgba(0,0,0,0.5)]
         "
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3 sm:gap-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2 sm:gap-6">
 
           {/* Left: Hamburger & Brand Logo */}
           <div className="flex items-center gap-3 sm:gap-5">
@@ -163,7 +163,7 @@ const Navbar = () => {
           </div>
 
           {/* Right: Actions (Wishlist, Cart, Profile, Theme Toggle) */}
-          <div className="flex items-center gap-2 sm:gap-3.5">
+          <div className="flex items-center gap-1 sm:gap-3.5">
 
             {/* Wishlist Icon */}
             <button
@@ -208,11 +208,11 @@ const Navbar = () => {
             </button>
 
 
-            {/* User Profile / Auth */}
+            {/* User Profile / Auth - Visible on Mobile and Desktop */}
             {user ? (
               <div
                 ref={dropdownRef}
-                className="relative hidden sm:block"
+                className="relative block"
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
               >
@@ -221,8 +221,9 @@ const Navbar = () => {
                   onClick={() => setUserDropdownOpen((prev) => !prev)}
                   aria-expanded={userDropdownOpen}
                   aria-label="User account menu"
+                  title="My Profile & Account"
                   className={`
-                    flex items-center gap-1.5 p-1.5 rounded-full cursor-pointer
+                    flex items-center gap-1.5 p-2 sm:p-2.5 rounded-full cursor-pointer
                     hover:bg-[#EFE6DA] dark:hover:bg-[#201426]
                     text-[#2B2523] dark:text-[#F7F2EC]
                     transition-all duration-300
@@ -238,7 +239,7 @@ const Navbar = () => {
                 {/* Dropdown Menu Container with zero-gap hover bridge */}
                 <div
                   className={`
-                    absolute right-0 top-full pt-1.5 w-56 z-50 transition-all duration-200 origin-top-right
+                    absolute right-0 top-full pt-1.5 w-52 sm:w-56 z-50 transition-all duration-200 origin-top-right
                     ${
                       userDropdownOpen
                         ? "opacity-100 visible translate-y-0 scale-100 pointer-events-auto"
@@ -311,8 +312,9 @@ const Navbar = () => {
               <Link
                 to="/login"
                 aria-label="Customer Login"
+                title="Sign In / Register"
                 className="
-                  hidden sm:flex items-center p-2 rounded-full
+                  flex items-center p-2 sm:p-2.5 rounded-full
                   text-[#2B2523] dark:text-[#F7F2EC]
                   hover:text-[#8C2F4D] dark:hover:text-[#E5C583]
                   hover:bg-[#EFE6DA] dark:hover:bg-[#201426]
@@ -442,6 +444,11 @@ const Navbar = () => {
               <DrawerLink to="/products?cat=silk" label="Designer Silk Sarees" icon={Crown} onClick={() => setMenuOpen(false)} />
               <DrawerLink to="/reels" label="Video Reels & Looks" icon={Compass} badge="Lookbook" onClick={() => setMenuOpen(false)} />
               <DrawerLink to="/loyalty" label="Privilege & Coupons" icon={Gift} badge="Offers" onClick={() => setMenuOpen(false)} />
+              {user ? (
+                <DrawerLink to="/profile" label="My Account & Orders" icon={User} onClick={() => setMenuOpen(false)} />
+              ) : (
+                <DrawerLink to="/login" label="Sign In / Register" icon={User} onClick={() => setMenuOpen(false)} />
+              )}
             </div>
           </div>
 

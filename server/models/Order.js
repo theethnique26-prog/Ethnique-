@@ -126,6 +126,19 @@ const orderSchema = new mongoose.Schema(
       default: "",
     },
 
+    // Order Cancellation tracking
+    cancellationReason: {
+      type: String,
+      default: "",
+    },
+    cancelledAt: {
+      type: Date,
+    },
+    cancelledBy: {
+      type: String,
+      default: "",
+    },
+
     // Logistics & Delhivery Integration
     shippingProvider: {
       type: String,

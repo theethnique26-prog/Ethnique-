@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import orderApi from "../../services/orderApi";
-import { API_BASE } from "../../services/apiConfig";
-import { Truck, Printer, ExternalLink, ShieldCheck, Loader2 } from "lucide-react";
+import { API_BASE, getShareableUrl } from "../../services/apiConfig";
+import { Truck, Printer, ExternalLink, ShieldCheck, Loader2, MessageCircle, CheckCircle2, Clock, Sparkles, MessageSquare, Send, FileText, ScanLine, Barcode } from "lucide-react";
+import { generateOrderWhatsAppMessage, getWhatsAppUrl } from "../../utils/whatsappTemplates";
 
 function Orders() {
 
@@ -60,7 +62,20 @@ const handleView = async (id) => {
   }, []);
 const handleStatusChange = async (orderId, status) => {
   try {
-    await orderApi.updateStatus(orderId, status);
+    let cancellationReason = "";
+    if (status === "Cancelled") {
+      const reasonInput = window.prompt(
+        "Please enter the reason for cancelling this order (this will be shown to the customer and emailed to them):",
+        "Out of stock / Customer requested cancellation"
+      );
+      if (reasonInput === null) {
+        // User clicked cancel on prompt
+        return;
+      }
+      cancellationReason = reasonInput.trim() || "Cancelled by store administrator";
+    }
+
+    await orderApi.updateStatus(orderId, status, cancellationReason);
 
     // Refresh orders list
     loadOrders();
@@ -111,17 +126,16 @@ const handleDelete = async (id) => {
   };
 
   const filteredOrders = orders.filter((order) => {
-
+    const q = search.toLowerCase().trim();
+    if (!q) return true;
     return (
-      order.customer?.name
-        ?.toLowerCase()
-        .includes(search.toLowerCase()) ||
-
-      order.customer?.email
-        ?.toLowerCase()
-        .includes(search.toLowerCase())
+      order.customer?.name?.toLowerCase().includes(q) ||
+      order.customer?.email?.toLowerCase().includes(q) ||
+      order.shippingAddress?.fullName?.toLowerCase().includes(q) ||
+      order.shippingAddress?.phone?.includes(q) ||
+      order._id?.toLowerCase().includes(q) ||
+      (order.waybill && order.waybill.toLowerCase().includes(q))
     );
-
   });
 
   return (
@@ -140,12 +154,15 @@ const handleDelete = async (id) => {
           </p>
         </div>
 
-        <input
-          placeholder="Search orders, customers..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="border border-gray-200 dark:border-[#2C1F32] bg-white dark:bg-[#120B15] text-gray-800 dark:text-gray-100 rounded-xl px-4 py-2.5 w-72 text-sm focus:outline-none focus:border-[#6D1830]"
-        />
+        <div className="relative w-full sm:w-80">
+          <Barcode size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            placeholder="Scan AWB barcode or search order..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="border border-gray-200 dark:border-[#2C1F32] bg-white dark:bg-[#120B15] text-gray-800 dark:text-gray-100 rounded-xl pl-10 pr-4 py-2.5 w-full text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#6D1830]"
+          />
+        </div>
 
       </div>
 
@@ -219,18 +236,58 @@ const handleDelete = async (id) => {
                   {new Date(order.createdAt).toLocaleDateString()}
                 </td>
 
-                <td className="p-4 flex gap-2">
+                <td className="p-4 flex flex-wrap gap-1.5 items-center">
 
                   <button
                     onClick={() => handleView(order._id)}
-                    className="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600"
+                    className="px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-xs font-medium cursor-pointer"
                   >
                     View
                   </button>
 
+                  <a
+                    href={`${API_BASE}/delhivery/invoice/${order._id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Print Tax Invoice (GST Bill)"
+                    className="px-2.5 py-1 bg-[#6D1830] text-white rounded-lg hover:bg-[#571225] text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition"
+                  >
+                    <FileText size={12} />
+                    <span>Bill</span>
+                  </a>
+
+                  {order.waybill && (
+                    <a
+                      href={`${API_BASE}/delhivery/label/${order.waybill}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Print 4x6 Delhivery Barcode Label"
+                      className="px-2.5 py-1 bg-gray-900 text-white rounded-lg hover:bg-black text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <Barcode size={12} />
+                      <span>Label</span>
+                    </a>
+                  )}
+
+                  {order.orderStatus === "Delivered" && order.shippingAddress?.phone && (
+                    <a
+                      href={getWhatsAppUrl(
+                        order.shippingAddress.phone,
+                        generateOrderWhatsAppMessage(order, "delivered")
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Send post-delivery review & feedback link to client on WhatsApp"
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs inline-flex items-center gap-1 font-medium shadow-2xs transition"
+                    >
+                      <MessageCircle size={12} />
+                      <span>Feedback</span>
+                    </a>
+                  )}
+
                   <button
                     onClick={() => handleDelete(order._id)}
-                    className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600"
+                    className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium cursor-pointer"
                   >
                     Delete
                   </button>
@@ -253,18 +310,49 @@ const handleDelete = async (id) => {
 
           <div className="bg-white rounded-2xl w-[850px] max-h-[90vh] overflow-y-auto p-8">
 
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex flex-wrap justify-between items-center gap-3 mb-6 pb-4 border-b border-gray-100 dark:border-gray-800">
 
-              <h2 className="text-2xl font-bold">
-                Order Details
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-2xl font-bold">
+                  Order Details
+                </h2>
+                <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-semibold">
+                  #{selectedOrder._id.slice(-8).toUpperCase()}
+                </span>
+              </div>
 
-              <button
-                onClick={() => setSelectedOrder(null)}
-                className="text-2xl"
-              >
-                ×
-              </button>
+              <div className="flex items-center gap-2">
+                <a
+                  href={`${API_BASE}/delhivery/invoice/${selectedOrder._id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#6D1830] hover:bg-[#571225] text-white text-xs font-semibold shadow-xs transition"
+                  title="Print Official GST Tax Invoice"
+                >
+                  <FileText size={13} />
+                  <span>Tax Invoice (Bill)</span>
+                </a>
+
+                {selectedOrder.waybill && (
+                  <a
+                    href={`${API_BASE}/delhivery/label/${selectedOrder.waybill}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-semibold shadow-xs transition"
+                    title="Print 4x6 Delhivery Barcode Shipping Label"
+                  >
+                    <Barcode size={13} />
+                    <span>Shipping Label</span>
+                  </a>
+                )}
+
+                <button
+                  onClick={() => setSelectedOrder(null)}
+                  className="text-2xl hover:text-gray-600 px-2 leading-none cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
 
             </div>
 
@@ -377,6 +465,13 @@ const handleDelete = async (id) => {
 
               </select>
 
+              {selectedOrder.orderStatus === "Cancelled" && (
+                <div className="mt-3 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+                  <strong className="block mb-1 text-red-800 dark:text-red-200">Cancellation Reason:</strong>
+                  <span>{selectedOrder.cancellationReason || "No specific reason provided."}</span>
+                </div>
+              )}
+
             </div>
 
             {/* Delhivery Express Logistics & Shipping Panel */}
@@ -431,6 +526,16 @@ const handleDelete = async (id) => {
                     </a>
 
                     <a
+                      href={`${API_BASE}/delhivery/invoice/${selectedOrder._id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#6D1830] hover:bg-[#571225] text-white text-xs font-semibold transition shadow-sm"
+                    >
+                      <FileText size={14} />
+                      <span>Print Tax Invoice (Bill)</span>
+                    </a>
+
+                    <a
                       href={`https://www.delhivery.com/track/package/${selectedOrder.waybill}`}
                       target="_blank"
                       rel="noreferrer"
@@ -439,6 +544,21 @@ const handleDelete = async (id) => {
                       <ExternalLink size={13} />
                       <span>Track on Delhivery</span>
                     </a>
+
+                    {selectedOrder.shippingAddress?.phone && (
+                      <a
+                        href={getWhatsAppUrl(
+                          selectedOrder.shippingAddress.phone,
+                          generateOrderWhatsAppMessage(selectedOrder, "shipped")
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm"
+                      >
+                        <MessageCircle size={14} />
+                        <span>Send Delhivery AWB on WhatsApp</span>
+                      </a>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -468,19 +588,206 @@ const handleDelete = async (id) => {
               )}
             </div>
 
+            {/* Savana-Style WhatsApp Customer Notifications Card */}
             {selectedOrder.shippingAddress?.phone && (
-              <div className="mt-4 pt-4 border-t flex items-center justify-between">
-                <span className="text-xs text-gray-500">Concierge Helpline: +91 73870 20612</span>
-                <a
-                  href={`https://wa.me/91${selectedOrder.shippingAddress.phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(
-                    `Hello ${selectedOrder.shippingAddress.fullName || "Customer"}! ✨ Greetings from Ethnique Concierge (+91 73870 20612).\n\nYour order #${selectedOrder._id.slice(-6).toUpperCase()} status is currently: *${selectedOrder.orderStatus}*.\nTotal: ₹${selectedOrder.totalAmount}\n\nThank you for choosing Ethnique!`
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold uppercase tracking-wider transition shadow-sm cursor-pointer"
-                >
-                  <span>Notify Client via WhatsApp</span>
-                </a>
+              <div className="mt-6 p-5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-3 pb-3 border-b border-emerald-200/60 dark:border-emerald-900/50">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+                      <MessageCircle size={17} />
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-sm text-gray-900 dark:text-white flex items-center gap-1.5">
+                        <span>WhatsApp Customer Updates</span>
+                        <span className="text-[10px] bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
+                          Savana D2C Flow
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Recipient: <strong>+91 {selectedOrder.shippingAddress.phone.replace(/\D/g, "").slice(-10)}</strong> ({selectedOrder.shippingAddress.fullName || "Customer"})
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="text-[11px] text-gray-500 dark:text-gray-400 font-mono">
+                    Concierge Helpline: +91 73870 20612
+                  </span>
+                </div>
+
+                <p className="text-xs text-gray-600 dark:text-gray-300 mb-3 font-medium">
+                  Click any update stage below to send a formatted order tracking message to the customer on WhatsApp:
+                </p>
+
+                {/* Quick 1-Click Update Buttons */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {/* 1. Confirmed */}
+                  <a
+                    href={getWhatsAppUrl(
+                      selectedOrder.shippingAddress.phone,
+                      generateOrderWhatsAppMessage(selectedOrder, "confirmed")
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3 rounded-xl bg-white dark:bg-[#1E1423] border border-gray-200 dark:border-gray-800 hover:border-emerald-500 hover:shadow-xs transition flex flex-col justify-between group"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-gray-900 dark:text-white mb-1">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                        1. Confirmed
+                      </span>
+                      <ExternalLink size={12} className="text-gray-400 group-hover:text-emerald-600 transition" />
+                    </div>
+                    <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                      Artisanal packing started in Chiplun atelier.
+                    </span>
+                  </a>
+
+                  {/* 2. Dispatched with Delhivery */}
+                  <a
+                    href={getWhatsAppUrl(
+                      selectedOrder.shippingAddress.phone,
+                      generateOrderWhatsAppMessage(selectedOrder, "shipped")
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3 rounded-xl bg-white dark:bg-[#1E1423] border border-gray-200 dark:border-gray-800 hover:border-emerald-500 hover:shadow-xs transition flex flex-col justify-between group"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-gray-900 dark:text-white mb-1">
+                      <span className="flex items-center gap-1.5">
+                        <Truck size={14} className="text-blue-600 shrink-0" />
+                        2. Dispatched
+                      </span>
+                      <ExternalLink size={12} className="text-gray-400 group-hover:text-emerald-600 transition" />
+                    </div>
+                    <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                      Sends live Delhivery AWB &amp; tracking link.
+                    </span>
+                  </a>
+
+                  {/* 3. Out for Delivery / Arriving Today */}
+                  <a
+                    href={getWhatsAppUrl(
+                      selectedOrder.shippingAddress.phone,
+                      generateOrderWhatsAppMessage(selectedOrder, "out_for_delivery")
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3 rounded-xl bg-white dark:bg-[#1E1423] border border-gray-200 dark:border-gray-800 hover:border-emerald-500 hover:shadow-xs transition flex flex-col justify-between group"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-gray-900 dark:text-white mb-1">
+                      <span className="flex items-center gap-1.5">
+                        <Clock size={14} className="text-amber-600 shrink-0" />
+                        3. Arriving Today
+                      </span>
+                      <ExternalLink size={12} className="text-gray-400 group-hover:text-emerald-600 transition" />
+                    </div>
+                    <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                      Alerts client the parcel is out for delivery.
+                    </span>
+                  </a>
+
+                  {/* 4. Delivered */}
+                  <a
+                    href={getWhatsAppUrl(
+                      selectedOrder.shippingAddress.phone,
+                      generateOrderWhatsAppMessage(selectedOrder, "delivered")
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3 rounded-xl bg-white dark:bg-[#1E1423] border border-gray-200 dark:border-gray-800 hover:border-emerald-500 hover:shadow-xs transition flex flex-col justify-between group"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-gray-900 dark:text-white mb-1">
+                      <span className="flex items-center gap-1.5">
+                        <Sparkles size={14} className="text-purple-600 shrink-0" />
+                        4. Delivered
+                      </span>
+                      <ExternalLink size={12} className="text-gray-400 group-hover:text-emerald-600 transition" />
+                    </div>
+                    <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                      Confirms delivery &amp; requests review (+100 pts).
+                    </span>
+                  </a>
+                </div>
+
+                {/* Post-Delivery Customer Feedback Box */}
+                {selectedOrder.orderStatus === "Delivered" && (
+                  <div className="mt-4 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                        <Sparkles size={14} className="text-emerald-600" />
+                        <span>Post-Delivery Customer Feedback</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        Send feedback request on WhatsApp (+100 Privilege Points). Once submitted, review lands in <Link to="/admin/reviews" className="underline font-bold">Admin Reviews</Link>!
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {selectedOrder.shippingAddress?.phone && (
+                        <a
+                          href={getWhatsAppUrl(
+                            selectedOrder.shippingAddress.phone,
+                            generateOrderWhatsAppMessage(selectedOrder, "delivered")
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageCircle size={14} />
+                          <span>Send WhatsApp Message</span>
+                          <ExternalLink size={11} />
+                        </a>
+                      )}
+
+                      <a
+                        href={`/feedback?order=${selectedOrder._id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-2 rounded-xl border border-emerald-600 bg-white dark:bg-[#1E1423] text-emerald-800 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-50 transition inline-flex items-center gap-1"
+                      >
+                        <span>Test Form (Localhost)</span>
+                        <ExternalLink size={11} />
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = `${window.location.origin}/feedback?order=${selectedOrder._id}`;
+                          navigator.clipboard.writeText(url);
+                          alert("Feedback link copied to clipboard:\n" + url);
+                        }}
+                        className="px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1E1423] text-gray-700 dark:text-gray-200 text-xs font-medium hover:bg-gray-50 transition cursor-pointer"
+                      >
+                        Copy Link
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 5. Cancelled Notice if Cancelled */}
+                {selectedOrder.orderStatus === "Cancelled" && (
+                  <div className="mt-3">
+                    <a
+                      href={getWhatsAppUrl(
+                        selectedOrder.shippingAddress.phone,
+                        generateOrderWhatsAppMessage(selectedOrder, "cancelled")
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 hover:border-red-500 transition flex items-center justify-between group"
+                    >
+                      <div>
+                        <div className="text-xs font-semibold text-red-700 dark:text-red-300">
+                          ⚠️ Send Cancellation Notice to Client
+                        </div>
+                        <div className="text-[11px] text-red-600 dark:text-red-400 mt-0.5">
+                          Sends reason: &ldquo;{selectedOrder.cancellationReason || "Cancelled by store administrator"}&rdquo; and refund info.
+                        </div>
+                      </div>
+                      <ExternalLink size={14} className="text-red-500 group-hover:scale-110 transition shrink-0" />
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 

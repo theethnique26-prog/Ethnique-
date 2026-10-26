@@ -10,6 +10,13 @@ import {
   RefreshCw,
   MapPin,
   Sparkles,
+  Eye,
+  EyeOff,
+  ShoppingBag,
+  ShieldCheck,
+  Phone,
+  Clock,
+  Filter,
 } from "lucide-react";
 import { API_BASE } from "../../services/apiConfig";
 import toast from "react-hot-toast";
@@ -18,6 +25,7 @@ function AdminReviews() {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState("all"); // "all", "customer", "active", "hidden"
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -107,7 +115,7 @@ function AdminReviews() {
     }
   };
 
-  const handleToggle = async (id) => {
+  const handleToggle = async (id, currentStatus) => {
     try {
       const res = await fetch(`${API_BASE}/reviews/${id}/toggle`, {
         method: "PATCH",
@@ -117,7 +125,11 @@ function AdminReviews() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success("Review visibility updated");
+        if (!currentStatus) {
+          toast.success("Review is now LIVE on homepage slider! ✨");
+        } else {
+          toast.success("Review hidden from homepage.");
+        }
         setReviews((prev) =>
           prev.map((r) => (r._id === id ? { ...r, isActive: !r.isActive } : r))
         );
@@ -126,6 +138,26 @@ function AdminReviews() {
       }
     } catch (err) {
       toast.error("Error toggling review");
+    }
+  };
+
+  const handleToggleFeature = async (id) => {
+    try {
+      const res = await fetch(`${API_BASE}/reviews/${id}/feature`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("adminToken") || localStorage.getItem("token")}`,
+        },
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Featured status updated");
+        setReviews((prev) =>
+          prev.map((r) => (r._id === id ? { ...r, featured: !r.featured } : r))
+        );
+      }
+    } catch (err) {
+      toast.error("Failed to update featured flag");
     }
   };
 
@@ -150,13 +182,29 @@ function AdminReviews() {
     }
   };
 
-  const filteredReviews = reviews.filter(
-    (r) =>
-      r.name.toLowerCase().includes(search.toLowerCase()) ||
-      (r.location && r.location.toLowerCase().includes(search.toLowerCase())) ||
-      (r.occasion && r.occasion.toLowerCase().includes(search.toLowerCase())) ||
-      (r.short && r.short.toLowerCase().includes(search.toLowerCase()))
-  );
+  // Metrics
+  const totalCount = reviews.length;
+  const customerFeedbackCount = reviews.filter((r) => r.isCustomerFeedback).length;
+  const activeCount = reviews.filter((r) => r.isActive).length;
+  const hiddenCount = reviews.filter((r) => !r.isActive).length;
+
+  const filteredReviews = reviews.filter((r) => {
+    // Tab filter
+    if (activeTab === "customer" && !r.isCustomerFeedback) return false;
+    if (activeTab === "active" && !r.isActive) return false;
+    if (activeTab === "hidden" && r.isActive) return false;
+
+    // Search filter
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return (
+      r.name?.toLowerCase().includes(q) ||
+      r.location?.toLowerCase().includes(q) ||
+      r.occasion?.toLowerCase().includes(q) ||
+      r.short?.toLowerCase().includes(q) ||
+      r.orderRef?.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -168,120 +216,315 @@ function AdminReviews() {
               <MessageSquare size={20} />
             </span>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#6D1830] dark:text-[#E5C583]">
-              Customer Reviews
+              Customer Reviews &amp; Post-Delivery Feedback
             </h1>
           </div>
           <p className="text-gray-500 dark:text-gray-400 text-sm">
-            Manage authentic customer stories shown on the homepage testimonial slider.
+            Review customer feedback from delivered orders and moderate which stories appear live on the homepage review slider.
           </p>
         </div>
 
         <button
           onClick={() => setShowModal(true)}
-          className="px-4 py-2.5 bg-[#6D1830] hover:bg-[#571225] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-sm transition"
+          className="px-4 py-2.5 bg-[#6D1830] hover:bg-[#571225] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-sm transition cursor-pointer shrink-0"
         >
           <Plus size={16} />
-          Add Review
+          Add Store Testimonial
         </button>
       </div>
 
-      {/* Controls Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="relative w-full sm:w-80">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search by customer, city, or quote..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-[#18101C] border border-gray-200 dark:border-[#2C1F32] rounded-xl text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#8B1E3F]"
-          />
+      {/* Quick Stats Metric Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div
+          onClick={() => setActiveTab("all")}
+          className={`p-4 rounded-2xl border transition cursor-pointer ${
+            activeTab === "all"
+              ? "bg-[#6D1830]/5 dark:bg-[#E5C583]/10 border-[#8B1E3F] dark:border-[#E5C583]"
+              : "bg-white dark:bg-[#18101C] border-gray-200 dark:border-[#2C1F32] hover:border-gray-300"
+          }`}
+        >
+          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">Total Reviews</span>
+          <p className="text-2xl font-serif font-bold text-gray-900 dark:text-white mt-1">
+            {totalCount}
+          </p>
         </div>
 
-        <button
-          onClick={fetchReviews}
-          className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition"
+        <div
+          onClick={() => setActiveTab("customer")}
+          className={`p-4 rounded-2xl border transition cursor-pointer ${
+            activeTab === "customer"
+              ? "bg-purple-50 dark:bg-purple-950/30 border-purple-500"
+              : "bg-white dark:bg-[#18101C] border-gray-200 dark:border-[#2C1F32] hover:border-gray-300"
+          }`}
         >
-          <RefreshCw size={14} /> Refresh
-        </button>
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">Customer Submissions</span>
+            <span className="text-[10px] bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-2 py-0.5 rounded-full font-bold">
+              Orders
+            </span>
+          </div>
+          <p className="text-2xl font-serif font-bold text-purple-700 dark:text-purple-400 mt-1">
+            {customerFeedbackCount}
+          </p>
+        </div>
+
+        <div
+          onClick={() => setActiveTab("active")}
+          className={`p-4 rounded-2xl border transition cursor-pointer ${
+            activeTab === "active"
+              ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500"
+              : "bg-white dark:bg-[#18101C] border-gray-200 dark:border-[#2C1F32] hover:border-gray-300"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">Live on Homepage</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <p className="text-2xl font-serif font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+            {activeCount}
+          </p>
+        </div>
+
+        <div
+          onClick={() => setActiveTab("hidden")}
+          className={`p-4 rounded-2xl border transition cursor-pointer ${
+            activeTab === "hidden"
+              ? "bg-amber-50 dark:bg-amber-950/30 border-amber-500"
+              : "bg-white dark:bg-[#18101C] border-gray-200 dark:border-[#2C1F32] hover:border-gray-300"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">Pending Moderation</span>
+            <span className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">
+              Hidden
+            </span>
+          </div>
+          <p className="text-2xl font-serif font-bold text-amber-700 dark:text-amber-400 mt-1">
+            {hiddenCount}
+          </p>
+        </div>
+      </div>
+
+      {/* Controls Bar & Filter Tabs */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-gray-100 dark:bg-[#1E1423] rounded-2xl">
+          <button
+            onClick={() => setActiveTab("all")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              activeTab === "all"
+                ? "bg-white dark:bg-[#2A1D30] text-gray-900 dark:text-white shadow-xs"
+                : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+            }`}
+          >
+            All ({totalCount})
+          </button>
+          <button
+            onClick={() => setActiveTab("customer")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+              activeTab === "customer"
+                ? "bg-white dark:bg-[#2A1D30] text-purple-700 dark:text-purple-300 shadow-xs"
+                : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+            }`}
+          >
+            <ShoppingBag size={13} />
+            Customer Feedback ({customerFeedbackCount})
+          </button>
+          <button
+            onClick={() => setActiveTab("active")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+              activeTab === "active"
+                ? "bg-white dark:bg-[#2A1D30] text-emerald-700 dark:text-emerald-300 shadow-xs"
+                : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+            }`}
+          >
+            <Eye size={13} />
+            Live on Homepage ({activeCount})
+          </button>
+          <button
+            onClick={() => setActiveTab("hidden")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+              activeTab === "hidden"
+                ? "bg-white dark:bg-[#2A1D30] text-amber-700 dark:text-amber-300 shadow-xs"
+                : "text-gray-600 dark:text-gray-400 hover:text-gray-900"
+            }`}
+          >
+            <EyeOff size={13} />
+            Hidden / Pending ({hiddenCount})
+          </button>
+        </div>
+
+        {/* Search & Refresh */}
+        <div className="flex items-center gap-3">
+          <div className="relative w-full sm:w-72">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search by name, city, order ref..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-white dark:bg-[#18101C] border border-gray-200 dark:border-[#2C1F32] rounded-xl text-xs sm:text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#8B1E3F]"
+            />
+          </div>
+
+          <button
+            onClick={fetchReviews}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-[#2C1F32] bg-white dark:bg-[#18101C] text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-50 transition cursor-pointer shrink-0"
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </div>
       </div>
 
       {/* Reviews Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {loading ? (
-          <div className="col-span-full py-12 text-center text-gray-400">
+          <div className="col-span-full py-16 text-center text-gray-400">
             Loading reviews...
           </div>
         ) : filteredReviews.length === 0 ? (
-          <div className="col-span-full py-12 text-center text-gray-400">
-            No customer reviews found.
+          <div className="col-span-full py-16 text-center text-gray-400 bg-white dark:bg-[#18101C] rounded-3xl border border-gray-200 dark:border-[#2C1F32]">
+            <MessageSquare size={32} className="mx-auto text-gray-300 dark:text-gray-600 mb-2" />
+            <p className="text-sm font-medium">No reviews found matching your filter.</p>
+            {activeTab === "customer" && (
+              <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
+                Customer feedback submitted via post-delivery WhatsApp links will appear here for your moderation.
+              </p>
+            )}
           </div>
         ) : (
           filteredReviews.map((r) => (
             <div
               key={r._id}
-              className="bg-white dark:bg-[#18101C] border border-gray-200 dark:border-[#2C1F32] rounded-2xl p-5 shadow-sm flex flex-col justify-between hover:border-[#8B1E3F]/40 transition"
+              className={`bg-white dark:bg-[#18101C] rounded-2xl p-5 shadow-sm flex flex-col justify-between transition border ${
+                r.isActive
+                  ? "border-emerald-200 dark:border-emerald-900/60 shadow-emerald-500/5"
+                  : "border-amber-200 dark:border-amber-900/60 bg-amber-50/20 dark:bg-amber-950/10"
+              }`}
             >
               <div>
-                <div className="flex items-center justify-between mb-3">
+                {/* Top Row: Stars + Badges */}
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
                   <div className="flex items-center gap-1 text-amber-500">
                     {[...Array(5)].map((_, i) => (
                       <Star
                         key={i}
                         size={14}
                         fill={i < (r.rating || 5) ? "currentColor" : "none"}
-                        className={i < (r.rating || 5) ? "text-amber-500" : "text-gray-300 dark:text-gray-600"}
+                        className={i < (r.rating || 5) ? "text-amber-500" : "text-gray-300 dark:text-gray-700"}
                       />
                     ))}
+                    <span className="text-xs font-bold text-gray-700 dark:text-gray-300 ml-1">
+                      {r.rating || 5}.0
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {r.featured && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#8B1E3F]/10 text-[#8B1E3F] dark:text-[#E5C583] font-semibold">
-                        Featured
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {r.isCustomerFeedback && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 font-semibold border border-purple-200 dark:border-purple-800">
+                        <ShoppingBag size={10} />
+                        Order #{r.orderRef || "Delivered"}
                       </span>
                     )}
+
                     <button
-                      onClick={() => handleToggle(r._id)}
-                      className={`text-xs px-2 py-0.5 rounded-full font-medium transition ${
-                        r.isActive
-                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400"
-                          : "bg-gray-100 text-gray-500 dark:bg-gray-800"
+                      onClick={() => handleToggleFeature(r._id)}
+                      title="Toggle Featured on Slider"
+                      className={`p-1 rounded-lg transition ${
+                        r.featured
+                          ? "text-amber-500 hover:text-amber-600 bg-amber-50 dark:bg-amber-950/30"
+                          : "text-gray-300 hover:text-gray-500"
                       }`}
                     >
-                      {r.isActive ? "Active" : "Hidden"}
+                      <Sparkles size={13} />
                     </button>
                   </div>
                 </div>
 
-                <h3 className="font-serif font-semibold text-gray-900 dark:text-[#FAF5EF] text-base">
-                  {r.name}
-                </h3>
-                <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
-                  <span className="flex items-center gap-1">
-                    <MapPin size={12} /> {r.location || "India"}
-                  </span>
-                  <span>&bull;</span>
-                  <span>{r.occasion || "Customer Review"}</span>
+                {/* Customer Details */}
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif font-bold text-gray-900 dark:text-[#FAF5EF] text-base flex items-center gap-1.5">
+                      <span>{r.name}</span>
+                      <ShieldCheck size={14} className="text-emerald-500 shrink-0" title="Verified Patron" />
+                    </h3>
+                    <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-2.5 flex-wrap">
+                      <span className="flex items-center gap-1">
+                        <MapPin size={11} /> {r.location || "India"}
+                      </span>
+                      <span>&bull;</span>
+                      <span className="text-[#8B1E3F] dark:text-[#E5C583] font-medium">
+                        {r.occasion || "Festive Drape"}
+                      </span>
+                      {r.customerPhone && (
+                        <>
+                          <span>&bull;</span>
+                          <span className="flex items-center gap-1">
+                            <Phone size={10} /> +91 {r.customerPhone.slice(-10)}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 italic line-clamp-3 mb-4">
-                  "{r.short || r.full}"
-                </p>
+                {/* Highlight Quote */}
+                <div className="mb-2">
+                  <p className="text-xs sm:text-sm font-semibold text-gray-800 dark:text-gray-100 leading-snug">
+                    “{r.short}”
+                  </p>
+                </div>
+
+                {/* Full Review Text */}
+                {r.full && r.full !== r.short && (
+                  <p className="text-xs text-gray-600 dark:text-gray-300 italic line-clamp-3 mb-4 leading-relaxed bg-gray-50 dark:bg-[#201426] p-2.5 rounded-xl border border-gray-100 dark:border-[#2C1F32]">
+                    "{r.full}"
+                  </p>
+                )}
               </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-[#2C1F32] flex items-center justify-between">
+              {/* Bottom Actions Row: Moderate / Toggle Visibility */}
+              <div className="pt-3 border-t border-gray-100 dark:border-[#2C1F32] flex items-center justify-between gap-2">
                 <span className="text-[11px] text-gray-400 font-mono">
-                  {new Date(r.createdAt || Date.now()).toLocaleDateString()}
+                  {new Date(r.createdAt || Date.now()).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
                 </span>
 
-                <button
-                  onClick={() => handleDelete(r._id, r.name)}
-                  title="Delete review"
-                  className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition"
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div className="flex items-center gap-2">
+                  {/* Visibility Toggle Button */}
+                  <button
+                    onClick={() => handleToggle(r._id, r.isActive)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer shadow-2xs ${
+                      r.isActive
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : "bg-[#6D1830] hover:bg-[#571225] text-white"
+                    }`}
+                    title={r.isActive ? "Currently live on homepage slider. Click to hide." : "Currently hidden. Click to publish on homepage slider."}
+                  >
+                    {r.isActive ? (
+                      <>
+                        <Eye size={13} />
+                        <span>Visible on Homepage</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff size={13} />
+                        <span>Approve &amp; Show</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => handleDelete(r._id, r.name)}
+                    title="Delete review"
+                    className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
             </div>
           ))
@@ -295,7 +538,7 @@ function AdminReviews() {
             <div className="p-6 border-b border-gray-100 dark:border-[#2C1F32] flex justify-between items-center">
               <h2 className="text-xl font-serif font-bold text-gray-900 dark:text-[#FAF5EF] flex items-center gap-2">
                 <MessageSquare size={18} className="text-[#8B1E3F]" />
-                Add Customer Review
+                Add Store Testimonial
               </h2>
               <button
                 onClick={() => setShowModal(false)}
@@ -409,14 +652,14 @@ function AdminReviews() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#6D1830] hover:bg-[#571225] text-white transition disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#6D1830] hover:bg-[#571225] text-white transition disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? "Adding..." : "Publish Review"}
                 </button>

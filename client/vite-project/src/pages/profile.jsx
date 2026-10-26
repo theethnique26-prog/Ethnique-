@@ -1,13 +1,27 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { User, Mail, MapPin, Gift, LogOut, Package, Crown, Plus, CheckCircle2, ChevronRight, X, Phone } from "lucide-react";
+import { User, Mail, MapPin, Gift, LogOut, Package, Crown, Plus, CheckCircle2, ChevronRight, X, Phone, Truck, ExternalLink, MessageCircle, Star, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLoyalty } from "../context/LoyaltyContext";
 import { API_BASE } from "../services/apiConfig.js";
 import orderApi from "../services/orderApi";
 import toast from "react-hot-toast";
 
-const ShippingTracker = ({ status }) => {
+const ShippingTracker = ({ status, cancellationReason }) => {
+  if (status === "Cancelled") {
+    return (
+      <div className="mt-3 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300">
+        <div className="flex items-center gap-2 font-semibold text-red-800 dark:text-red-200">
+          <span className="w-2 h-2 rounded-full bg-red-600" />
+          <span>Order Cancelled</span>
+        </div>
+        <p className="mt-1 text-red-600 dark:text-red-400">
+          <strong>Reason:</strong> {cancellationReason || "Order cancelled by store administrator. Any refund due has been initiated."}
+        </p>
+      </div>
+    );
+  }
+
   const steps = ["Pending", "Confirmed", "Packed", "Shipped", "Delivered"];
   const currentStep = steps.indexOf(status);
 
@@ -123,7 +137,17 @@ const Profile = () => {
 
   const updateProfile = async () => {
     if (!newName.trim()) {
-      toast.error("Name cannot be empty");
+      toast.error("Full Name is required");
+      return;
+    }
+
+    if (!newPhone.trim()) {
+      toast.error("Mobile Number is required");
+      return;
+    }
+
+    if (newPhone.trim().length < 10) {
+      toast.error("Please enter a valid 10-digit mobile number");
       return;
     }
 
@@ -362,7 +386,11 @@ const Profile = () => {
                       <p className="font-serif text-lg font-bold text-[#8B1E3F] dark:text-[#E5C583]">
                         ₹{order.totalAmount?.toLocaleString("en-IN")}
                       </p>
-                      <span className="inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                      <span className={`inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-semibold ${
+                        order.orderStatus === "Cancelled"
+                          ? "bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-400"
+                          : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400"
+                      }`}>
                         {order.orderStatus}
                       </span>
                     </div>
@@ -410,10 +438,66 @@ const Profile = () => {
 
                   {/* Shipping Tracker */}
                   <div className="pt-4 border-t border-gray-200/60 dark:border-[#2C1F32]">
-                    <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Tracking Progress
-                    </span>
-                    <ShippingTracker status={order.orderStatus} />
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        Tracking Progress
+                      </span>
+                      {order.waybill && (
+                        <a
+                          href={`https://www.delhivery.com/track/package/${order.waybill}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition"
+                        >
+                          <Truck size={13} />
+                          <span>Delhivery AWB: {order.waybill}</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
+                    <ShippingTracker status={order.orderStatus} cancellationReason={order.cancellationReason} />
+
+                    {order.orderStatus === "Delivered" && (
+                      <div className="mt-4 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                            <Sparkles size={18} />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-gray-900 dark:text-white">
+                              How was your drape? Share your review!
+                            </p>
+                            <p className="text-[11px] text-gray-600 dark:text-gray-300">
+                              Tell us how the saree felt &amp; earn <strong>+100 Privilege Club Points</strong>.
+                            </p>
+                          </div>
+                        </div>
+                        <Link
+                          to={`/feedback?order=${order._id}`}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#6D1830] hover:bg-[#571225] text-white text-xs font-semibold shadow-xs transition"
+                        >
+                          <Star size={13} className="fill-[#E5C583] text-[#E5C583]" />
+                          <span>Leave Drape Review</span>
+                        </Link>
+                      </div>
+                    )}
+
+                    <div className="mt-3.5 pt-3 border-t border-gray-100 dark:border-gray-800/60 flex items-center justify-between flex-wrap gap-2">
+                      <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Need delivery assistance or drape styling help?
+                      </span>
+                      <a
+                        href={`https://wa.me/917387020612?text=${encodeURIComponent(
+                          `Hello Ethnique Concierge! ✨\n\nI have a query regarding my Order #${order._id.slice(-6).toUpperCase()}.\n• Status: ${order.orderStatus}${order.waybill ? `\n• Delhivery AWB: ${order.waybill}` : ""}\n• Customer: ${user?.name || ""}\n\nCould you please help me with updates?`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition shadow-xs"
+                      >
+                        <MessageCircle size={13} />
+                        <span>Chat with Concierge on WhatsApp</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -472,9 +556,10 @@ const Profile = () => {
             <div className="space-y-3.5">
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
-                  Full Name
+                  Full Name <span className="text-red-500 font-bold ml-0.5">*</span>
                 </label>
                 <input
+                  required
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
@@ -485,13 +570,14 @@ const Profile = () => {
 
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
-                  Mobile Number (+91)
+                  Mobile Number (+91) <span className="text-red-500 font-bold ml-0.5">*</span>
                 </label>
                 <div className="relative flex items-center">
                   <span className="absolute left-3 text-xs font-semibold text-gray-500 dark:text-gray-400 border-r border-gray-300 dark:border-gray-700 pr-2">
                     +91
                   </span>
                   <input
+                    required
                     type="tel"
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}

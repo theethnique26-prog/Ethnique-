@@ -2,14 +2,37 @@ const express = require("express");
 const router = express.Router();
 const Razorpay = require("razorpay");
 const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
 const Order = require("../models/Order");
 const User = require("../models/User");
 const authMiddleware = require("../middleware/authMiddleware");
+const { sendOrderPlacedNotifications } = require("../utils/emailService");
+const delhiveryService = require("../services/delhiveryService");
+
+// Optional auth middleware so API endpoints work with or without JWT tokens
+const optionalAuth = async (req, res, next) => {
+  try {
+    const authHeader = req.header("Authorization");
+    if (authHeader) {
+      const token = authHeader.startsWith("Bearer ")
+        ? authHeader.split(" ")[1]
+        : authHeader;
+      if (token && process.env.JWT_SECRET) {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const user = await User.findById(decoded.id).select("-password");
+        if (user) req.user = user;
+      }
+    }
+  } catch (err) {
+    // Continue without attached user if token invalid
+  }
+  next();
+};
 
 // Helper to get razorpay instance safely
 const getRazorpayInstance = () => {
-  const key_id = process.env.RAZORPAY_KEY_ID;
-  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  const key_id = (process.env.RAZORPAY_KEY_ID || "").trim();
+  const key_secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
 
   if (!key_id || !key_secret) {
     return null;
@@ -24,14 +47,31 @@ const getRazorpayInstance = () => {
 // =====================================
 // 1. CREATE RAZORPAY ORDER
 // =====================================
-router.post("/create-order", authMiddleware, async (req, res) => {
+router.post("/create-order", optionalAuth, async (req, res) => {
   try {
-    const { amount } = req.body;
+    const { amount, currency = "INR", receipt } = req.body;
 
-    if (!amount || amount <= 0) {
+    if (amount === undefined || amount === null) {
       return res.status(400).json({
         success: false,
-        message: "Invalid amount provided",
+        message: "Amount is required",
+      });
+    }
+
+    // Convert to paise: if amount is passed in paise already (e.g. from tests) or rupees from checkout
+    let amountInPaise;
+    if (req.body.in_paise || req.body.amountInPaise) {
+      amountInPaise = Math.round(Number(amount));
+    } else {
+      // By default in rupees (e.g. ₹1500 => 150000 paise). If already >= 100 with in_paise, leave as is
+      amountInPaise = Math.round(Number(amount) * 100);
+    }
+
+    // Minimum order amount is 100 paise (₹1.00)
+    if (isNaN(amountInPaise) || amountInPaise < 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Amount must be at least 100 paise (₹1.00)",
       });
     }
 
@@ -49,21 +89,24 @@ router.post("/create-order", authMiddleware, async (req, res) => {
     const razorpay = getRazorpayInstance();
 
     const options = {
-      amount: Math.round(amount * 100), // convert INR to paise
-      currency: "INR",
-      receipt: `receipt_${Date.now()}`,
+      amount: amountInPaise,
+      currency: currency.toUpperCase(),
+      receipt: receipt || `receipt_${Date.now()}`,
     };
 
     const razorpayOrder = await razorpay.orders.create(options);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
+      order_id: razorpayOrder.id,
+      amount: razorpayOrder.amount,
+      currency: razorpayOrder.currency,
       order: razorpayOrder,
       keyId: key_id,
     });
   } catch (error) {
     console.error("RAZORPAY CREATE ORDER ERROR:", error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Failed to create Razorpay order",
     });
@@ -73,7 +116,7 @@ router.post("/create-order", authMiddleware, async (req, res) => {
 // =====================================
 // 2. VERIFY PAYMENT & CREATE ORDER
 // =====================================
-router.post("/verify-payment", authMiddleware, async (req, res) => {
+router.post("/verify-payment", optionalAuth, async (req, res) => {
   try {
     const {
       razorpay_order_id,
@@ -92,11 +135,11 @@ router.post("/verify-payment", authMiddleware, async (req, res) => {
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return res.status(400).json({
         success: false,
-        message: "Missing payment verification parameters",
+        message: "Missing required payment verification parameters (razorpay_order_id, razorpay_payment_id, razorpay_signature)",
       });
     }
 
-    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+    const key_secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
     if (!key_secret) {
       return res.status(500).json({
         success: false,
@@ -104,11 +147,11 @@ router.post("/verify-payment", authMiddleware, async (req, res) => {
       });
     }
 
-    // Verify signature with HMAC SHA256
-    const body = razorpay_order_id + "|" + razorpay_payment_id;
+    // Verify signature with HMAC SHA256: order_id + "|" + payment_id
+    const body = `${razorpay_order_id}|${razorpay_payment_id}`;
     const expectedSignature = crypto
       .createHmac("sha256", key_secret)
-      .update(body.toString())
+      .update(body)
       .digest("hex");
 
     if (expectedSignature !== razorpay_signature) {
@@ -118,59 +161,73 @@ router.post("/verify-payment", authMiddleware, async (req, res) => {
       });
     }
 
-    // Calculate Club Points earned (1 pt per ₹10, 1.5 pts for 500+ pts, 2x (0.2) for 1500+ VIP Royal)
-    const user = await User.findById(req.user._id);
-    const isVip = user && user.loyaltyPoints >= 1500;
-    const earnRate = isVip ? 0.2 : user && user.loyaltyPoints >= 500 ? 0.15 : 0.1;
-    const paidBasis = Math.max(0, (subtotal || totalAmount) - (discount || 0));
-    const pointsEarned = Math.max(0, Math.floor(paidBasis * earnRate));
+    // If order items or shippingAddress are provided (from standard store checkout)
+    let order = null;
+    let pointsEarned = 0;
+    let user = req.user ? await User.findById(req.user._id) : null;
 
-    // Create and save the order in MongoDB
-    const order = new Order({
-      customer: req.user._id,
-      items,
-      shippingAddress,
-      subtotal: subtotal || totalAmount,
-      shippingCharge,
-      discount,
-      couponCode: couponCode || "",
-      pointsEarned,
-      pointsRedeemed: Number(pointsRedeemed) || 0,
-      totalAmount,
-      paymentMethod: "Razorpay",
-      paymentStatus: "Paid",
-      orderStatus: "Confirmed",
-      notes: `Razorpay Payment ID: ${razorpay_payment_id}`,
-    });
-
-    await order.save();
-
-    // Update user clan points & orders list
-    if (user) {
-      if (Number(pointsRedeemed) > 0) {
-        user.loyaltyPoints = Math.max(0, (user.loyaltyPoints || 0) - Number(pointsRedeemed));
+    if (items && Array.isArray(items) && items.length > 0) {
+      // Validate Maharashtra delivery restriction
+      if (shippingAddress && !delhiveryService.isMaharashtraAddress(shippingAddress)) {
+        return res.status(400).json({
+          success: false,
+          message: "Shipping is currently restricted to Maharashtra only. Delivery outside Maharashtra is unavailable.",
+        });
       }
-      user.loyaltyPoints = (user.loyaltyPoints || 0) + pointsEarned;
-      if (!user.orders.includes(order._id)) {
-        user.orders.push(order._id);
+
+      const isVip = user && user.loyaltyPoints >= 1500;
+      const earnRate = isVip ? 0.2 : user && user.loyaltyPoints >= 500 ? 0.15 : 0.1;
+      const paidBasis = Math.max(0, (subtotal || totalAmount || 0) - (discount || 0));
+      pointsEarned = Math.max(0, Math.floor(paidBasis * earnRate));
+
+      order = new Order({
+        customer: user ? user._id : undefined,
+        items,
+        shippingAddress: shippingAddress || {},
+        subtotal: subtotal || totalAmount || 0,
+        shippingCharge,
+        discount,
+        couponCode: couponCode || "",
+        pointsEarned,
+        pointsRedeemed: Number(pointsRedeemed) || 0,
+        totalAmount: totalAmount || (subtotal - discount + shippingCharge),
+        paymentMethod: "Razorpay",
+        paymentStatus: "Paid",
+        orderStatus: "Confirmed",
+        notes: `Razorpay Payment ID: ${razorpay_payment_id}`,
+      });
+
+      await order.save();
+
+      // Dispatch automated order confirmation emails (Client & Admin)
+      sendOrderPlacedNotifications(order).catch((err) =>
+        console.warn("Async order email notification warning:", err.message)
+      );
+
+      if (user) {
+        if (Number(pointsRedeemed) > 0) {
+          user.loyaltyPoints = Math.max(0, (user.loyaltyPoints || 0) - Number(pointsRedeemed));
+        }
+        user.loyaltyPoints = (user.loyaltyPoints || 0) + pointsEarned;
+        if (!user.orders.includes(order._id)) {
+          user.orders.push(order._id);
+        }
+        await user.save();
       }
-      await user.save();
     }
 
-    const populatedOrder = await Order.findById(order._id)
-      .populate("customer", "name email")
-      .populate("items.product", "name images priceINR");
-
-    res.status(201).json({
+    return res.status(200).json({
       success: true,
-      message: "Payment verified and order placed successfully",
-      order: populatedOrder,
+      message: "Payment verified successfully",
+      razorpay_order_id,
+      razorpay_payment_id,
+      order,
       pointsEarned,
       newPointsBalance: user ? user.loyaltyPoints : 0,
     });
   } catch (error) {
     console.error("VERIFY PAYMENT ERROR:", error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message || "Failed to verify payment",
     });
@@ -192,6 +249,14 @@ router.post("/cod-order", authMiddleware, async (req, res) => {
       pointsRedeemed = 0,
       totalAmount,
     } = req.body;
+
+    // Validate Maharashtra delivery restriction for COD
+    if (shippingAddress && !delhiveryService.isMaharashtraAddress(shippingAddress)) {
+      return res.status(400).json({
+        success: false,
+        message: "Shipping is currently restricted to Maharashtra only. Delivery outside Maharashtra is unavailable.",
+      });
+    }
 
     // Calculate Clan Points earned
     const user = await User.findById(req.user._id);
@@ -217,6 +282,11 @@ router.post("/cod-order", authMiddleware, async (req, res) => {
     });
 
     await order.save();
+
+    // Dispatch automated order confirmation emails (Client & Admin)
+    sendOrderPlacedNotifications(order).catch((err) =>
+      console.warn("Async COD order email notification warning:", err.message)
+    );
 
     // Update user clan points & orders list
     if (user) {

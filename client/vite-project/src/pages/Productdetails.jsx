@@ -1,6 +1,6 @@
 import { useEffect, useState, useContext } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { API_BASE } from "../services/apiConfig.js";
+import { API_BASE, getShareableUrl } from "../services/apiConfig.js";
 import { CartContext } from "../context/CartContext";
 import { WishlistContext } from "../context/Wishlistcontext";
 import { useLoyalty } from "../context/LoyaltyContext";
@@ -53,6 +53,55 @@ function ProductDetails() {
 
       if (response.ok && data.product) {
         setProduct(data.product);
+
+        // Dynamic SEO: Title, Meta Description & Schema.org Product Rich Snippets
+        const p = data.product;
+        document.title = `${p.name} • The Ethnique by Jayant Saree Center`;
+
+        const metaDesc = document.querySelector('meta[name="description"]');
+        if (metaDesc) {
+          metaDesc.setAttribute(
+            "content",
+            p.description
+              ? p.description.slice(0, 160)
+              : `Buy ${p.name} online at The Ethnique by Jayant Saree Center. Handcrafted luxury silk & bridal sarees with express Maharashtra delivery.`
+          );
+        }
+
+        // Inject Product JSON-LD for Google Rich Results
+        let schemaTag = document.getElementById("product-seo-schema");
+        if (!schemaTag) {
+          schemaTag = document.createElement("script");
+          schemaTag.id = "product-seo-schema";
+          schemaTag.type = "application/ld+json";
+          document.head.appendChild(schemaTag);
+        }
+        schemaTag.text = JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: p.name,
+          image: p.images || [],
+          description: p.description || `Handcrafted ${p.name} from Jayant Saree Center, Chiplun`,
+          sku: p._id,
+          brand: {
+            "@type": "Brand",
+            name: "The Ethnique by Jayant Saree Center",
+          },
+          offers: {
+            "@type": "Offer",
+            url: window.location.href,
+            priceCurrency: "INR",
+            price: p.priceINR,
+            availability: (p.inStock === false || (p.stock !== undefined && Number(p.stock) <= 0))
+              ? "https://schema.org/OutOfStock"
+              : "https://schema.org/InStock",
+            itemCondition: "https://schema.org/NewCondition",
+            seller: {
+              "@type": "Organization",
+              name: "The Ethnique by Jayant Saree Center",
+            },
+          },
+        });
       } else {
         toast.error("Product not found");
         navigate("/products");
@@ -96,14 +145,15 @@ function ProductDetails() {
   };
 
   const handleShare = () => {
+    const shareUrl = getShareableUrl(`/product/${product?._id || id}`);
     if (navigator.share) {
       navigator.share({
         title: product?.name || "Ethnique by Jayant Saree Center",
-        url: window.location.href,
+        url: shareUrl,
       }).catch(() => {});
     } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success("Link copied to clipboard!");
+      navigator.clipboard.writeText(shareUrl);
+      toast.success("Product link copied to clipboard!");
     }
   };
 
@@ -349,7 +399,7 @@ function ProductDetails() {
 
                 <a
                   href={`https://wa.me/917387020612?text=${encodeURIComponent(
-                    `Hello Ethnique Concierge (+91 73870 20612)! ✨\n\nI would like to inquire about restock or custom weaving for this saree:\n• Product: ${product.name}\n• Price: ₹${product.priceINR?.toLocaleString("en-IN")}\n• URL: ${window.location.href}`
+                    `Hello Ethnique Concierge (+91 73870 20612)! ✨\n\nI would like to inquire about restock or custom weaving for this saree:\n• Product: ${product.name}\n• Price: ₹${product.priceINR?.toLocaleString("en-IN")}\n• URL: ${getShareableUrl(`/product/${product._id}`)}`
                   )}`}
                   target="_blank"
                   rel="noreferrer"
@@ -422,7 +472,7 @@ function ProductDetails() {
                 {/* Request Drape Video on WhatsApp */}
                 <a
                   href={`https://wa.me/917387020612?text=${encodeURIComponent(
-                    `Hello Ethnique Concierge (+91 73870 20612)! ✨\n\nI am interested in this saree:\n• Saree: ${product.name}\n• Price: ₹${product.priceINR?.toLocaleString("en-IN")}\n• URL: ${window.location.href}\n\nCould you please share drape videos, zari close-ups, or blouse styling options?`
+                    `Hello Ethnique Concierge (+91 73870 20612)! ✨\n\nI am interested in this saree:\n• Saree: ${product.name}\n• Price: ₹${product.priceINR?.toLocaleString("en-IN")}\n• URL: ${getShareableUrl(`/product/${product._id}`)}\n\nCould you please share drape videos, zari close-ups, or blouse styling options?`
                   )}`}
                   target="_blank"
                   rel="noreferrer"

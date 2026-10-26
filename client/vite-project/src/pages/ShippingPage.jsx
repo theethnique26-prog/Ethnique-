@@ -18,20 +18,20 @@ import { Link } from "react-router-dom";
 
 const SHIPPING_FAQS = [
   {
-    q: "How long does delivery take across India?",
-    a: "All orders are dispatched from our Jayant Saree Center boutique within 24 to 48 hours. Express transit takes 3 to 5 business days for major metropolitan cities and 5 to 7 business days for regional destinations.",
+    q: "Where does Ethnique deliver and how long does it take?",
+    a: "We currently execute fast door-to-door delivery exclusively across Maharashtra via Delhivery Surface Express. All orders are hand-inspected and dispatched from our Chiplun atelier within 24 to 48 hours. Express transit takes 2 to 4 business days across Mumbai, Pune, Konkan, Marathwada, and Vidarbha.",
   },
   {
     q: "Are shipping and insurance charges included?",
-    a: "Yes! We provide 100% complimentary express shipping on all prepaid orders across India. Every parcel is insured against in-transit damage or loss at zero extra charge to you.",
+    a: "Yes! We provide complimentary insured standard delivery on prepaid orders across Maharashtra. Every parcel is insured against in-transit damage or loss with live Delhivery AWB tracking at zero extra charge.",
   },
   {
     q: "What is your store's No-Returns policy?",
-    a: "At Ethnique by Jayant Saree Center, all our sarees are curated festive, bridal, and designer ethnic wear that arrive steam-pressed and handloom inspected. To guarantee highest standards of hygiene and pristine product quality for every shopper, we do not accept returns or exchanges once delivered.",
+    a: "At Ethnique by Jayant Saree Center, all our sarees are curated festive, bridal, and designer ethnic wear that arrive steam-pressed and handloom inspected. To guarantee highest standards of hygiene and pristine product quality for every shopper, our sarees are strictly non-returnable once delivered.",
   },
   {
     q: "What if my parcel is damaged during transit?",
-    a: "In the rare event of transit damage or package tampering, please photograph the parcel and contact our boutique concierge within 24 hours at support@ethniquebyjayant.com or via WhatsApp at +91 98765 43210. Our team will resolve it with top priority.",
+    a: "In the rare event of transit damage or package tampering, please photograph the parcel and contact our boutique concierge within 24 hours at +91 73870 20612. Our team will resolve it with top priority.",
   },
 ];
 
@@ -45,7 +45,7 @@ const ShippingPage = () => {
         <div className="max-w-4xl mx-auto">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#D4B483]/40 bg-[#D4B483]/10 backdrop-blur-md text-[#8C2F4D] dark:text-[#E8C58D] text-xs uppercase tracking-[0.25em] font-semibold mb-4 shadow-sm">
             <Truck size={14} className="text-[#B8860B]" />
-            <span>Pan-India Delivery & Quality Policy</span>
+            <span>Maharashtra Express Delivery via Delhivery</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl md:text-6xl font-serif text-[var(--text-primary)] tracking-tight font-medium">
@@ -53,7 +53,7 @@ const ShippingPage = () => {
           </h1>
 
           <p className="mt-4 text-[var(--text-muted)] text-sm sm:text-base max-w-xl mx-auto font-light leading-relaxed">
-            Every Jayant Saree Center drape is packed with ceremonial care and insured for doorstep delivery across India.
+            Every Jayant Saree Center drape is packed with ceremonial care and dispatched across Maharashtra with live Delhivery courier tracking.
           </p>
         </div>
       </section>

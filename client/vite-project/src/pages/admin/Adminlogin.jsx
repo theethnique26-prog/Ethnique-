@@ -26,7 +26,17 @@ function AdminLogin() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const inputIdentifier = formData.email.trim();
+    const inputIdentifier = (formData.email || "").trim();
+    if (!inputIdentifier) {
+      alert("Admin Email or Mobile Number is required");
+      return;
+    }
+
+    if (!formData.password) {
+      alert("Password is required");
+      return;
+    }
+
     if (inputIdentifier.includes("@")) {
       if (!/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(inputIdentifier)) {
         alert("Security restriction: Only @gmail.com email addresses are allowed.");
@@ -132,7 +142,7 @@ function AdminLogin() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-2 flex justify-between items-center">
-                <span>Admin Email or Mobile Number</span>
+                <span>Admin Email or Mobile Number <span className="text-red-500 font-bold ml-0.5">*</span></span>
                 <span className="text-[10px] text-[#B8860B] font-mono lowercase tracking-normal">(@gmail.com only)</span>
               </label>
               <div className="relative">
@@ -151,7 +161,7 @@ function AdminLogin() {
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-2">
-                Password
+                Password <span className="text-red-500 font-bold ml-0.5">*</span>
               </label>
               <div className="relative">
                 <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" />

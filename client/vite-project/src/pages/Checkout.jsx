@@ -34,6 +34,15 @@ const loadRazorpayScript = () => {
   });
 };
 
+// Check if an Indian PIN code belongs to Maharashtra state (prefixes 40-44, excluding Goa 403xxx)
+const isMaharashtraPincode = (pincode) => {
+  const clean = String(pincode || "").trim().replace(/\D/g, "");
+  if (clean.length !== 6) return false;
+  const prefix2 = clean.slice(0, 2);
+  const prefix3 = clean.slice(0, 3);
+  return ["40", "41", "42", "43", "44"].includes(prefix2) && prefix3 !== "403";
+};
+
 function Checkout() {
   const { cart, clearCart } = useContext(CartContext);
   const { user } = useAuth();
@@ -64,7 +73,7 @@ function Checkout() {
     addressLine1: "",
     addressLine2: "",
     city: "",
-    state: "",
+    state: "Maharashtra",
     pincode: "",
     country: "India",
   });
@@ -174,6 +183,22 @@ function Checkout() {
     setDelhiveryInfo(null);
     setDetectedLocationMeta(null);
 
+    // Fast Maharashtra Check
+    if (!isMaharashtraPincode(pin)) {
+      setDelhiveryInfo({
+        serviceable: false,
+        isMaharashtra: false,
+        pincode: pin,
+        message: "Delivery is currently available only within Maharashtra state. We are unable to ship outside Maharashtra at this time.",
+      });
+      toast.error("Shipping via Delhivery is currently restricted to Maharashtra only.", {
+        icon: "📍",
+        duration: 4000,
+      });
+      setPincodeLoading(false);
+      return;
+    }
+
     try {
       // 1. Query Indian Postal Directory for Taluka / Block and Post Offices
       const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
@@ -276,6 +301,28 @@ function Checkout() {
       toast.error("Please fill in all required shipping address fields");
       return false;
     }
+
+    // Maharashtra restriction check
+    const cleanPin = String(formData.pincode).trim().replace(/\D/g, "");
+    const stateStr = String(formData.state || "").trim().toLowerCase();
+    const isMhPin = isMaharashtraPincode(cleanPin);
+    const isMhState = stateStr.includes("maharashtra") || stateStr === "mh";
+
+    if (!isMhPin && !isMhState) {
+      toast.error("Shipping is currently restricted to Maharashtra only. Delivery outside Maharashtra is unavailable.", {
+        icon: "📍",
+        duration: 4500,
+      });
+      return false;
+    }
+
+    if (delhiveryInfo && delhiveryInfo.serviceable === false) {
+      toast.error(delhiveryInfo.message || "This delivery address is not serviceable.", {
+        duration: 4500,
+      });
+      return false;
+    }
+
     return true;
   };
 
@@ -372,12 +419,12 @@ function Checkout() {
 
       // 2. Open Razorpay modal
       const options = {
-        key: data.keyId,
-        amount: data.order.amount,
-        currency: data.order.currency || "INR",
+        key: data.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_TkwDYtq3UvXAHk",
+        amount: data.amount || data.order?.amount,
+        currency: data.currency || data.order?.currency || "INR",
         name: "Ethnique by Jayant",
         description: `Order Payment of ₹${finalTotal}`,
-        order_id: data.order.id,
+        order_id: data.order_id || data.order?.id,
         prefill: {
           name: formData.fullName,
           email: user?.email || "",
@@ -472,13 +519,18 @@ function Checkout() {
           <div className="lg:col-span-7 space-y-6">
             {/* Shipping Address Card */}
             <div className="bg-white dark:bg-[#18101C] rounded-3xl p-6 md:p-8 shadow-sm border border-gray-100 dark:border-[#2C1F32]">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-9 h-9 rounded-full bg-[#8B1E3F]/10 dark:bg-[#E5C583]/10 text-[#8B1E3F] dark:text-[#E5C583] flex items-center justify-center font-semibold text-sm">
-                  1
+              <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#8B1E3F]/10 dark:bg-[#E5C583]/10 text-[#8B1E3F] dark:text-[#E5C583] flex items-center justify-center font-semibold text-sm">
+                    1
+                  </div>
+                  <h2 className="text-xl font-semibold text-gray-900 dark:text-[#FAF5EF]">
+                    Shipping Address
+                  </h2>
                 </div>
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-[#FAF5EF]">
-                  Shipping Address
-                </h2>
+                <span className="text-xs bg-[#8B1E3F]/10 dark:bg-[#E5C583]/15 text-[#8B1E3F] dark:text-[#E5C583] font-medium px-3 py-1 rounded-full border border-[#8B1E3F]/20 dark:border-[#E5C583]/30 flex items-center gap-1.5">
+                  <Truck size={13} /> Maharashtra Delivery Only
+                </span>
               </div>
 
               {/* Saved Address Selector */}
@@ -619,15 +671,20 @@ function Checkout() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    State *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                      State *
+                    </label>
+                    <span className="text-[10px] font-semibold text-[#8B1E3F] dark:text-[#E5C583]">
+                      Maharashtra Only
+                    </span>
+                  </div>
                   <input
                     type="text"
                     name="state"
                     value={formData.state}
                     onChange={handleInputChange}
-                    placeholder="State"
+                    placeholder="Maharashtra"
                     className="w-full border border-gray-200 dark:border-[#38283E] bg-white dark:bg-[#201426] text-gray-900 dark:text-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B1E3F]"
                   />
                 </div>
@@ -682,17 +739,31 @@ function Checkout() {
 
                 {/* Delhivery Express Logistics Serviceability Banner */}
                 {delhiveryInfo && (
-                  <div className="md:col-span-2 p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 flex items-center justify-between flex-wrap gap-2 text-xs text-emerald-800 dark:text-emerald-300">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck size={16} className="text-emerald-600 flex-shrink-0" />
-                      <span>
-                        <strong>Delhivery Express Courier Serviceable</strong>: Hub: <strong>{delhiveryInfo.hub || "Chiplun DC"}</strong> • TAT: {delhiveryInfo.tat || "2-3 Days"}
+                  delhiveryInfo.serviceable ? (
+                    <div className="md:col-span-2 p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 flex items-center justify-between flex-wrap gap-2 text-xs text-emerald-800 dark:text-emerald-300">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck size={16} className="text-emerald-600 flex-shrink-0" />
+                        <span>
+                          <strong>Delhivery Express Serviceable (Maharashtra)</strong>: Hub: <strong>{delhiveryInfo.hub || "Chiplun DC"}</strong> • TAT: {delhiveryInfo.tat || "2-4 Days"}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 px-2.5 py-1 rounded-full text-emerald-700 dark:text-emerald-300">
+                        {delhiveryInfo.cod ? "Prepaid & COD Available" : "Prepaid Only"}
                       </span>
                     </div>
-                    <span className="text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 px-2.5 py-1 rounded-full text-emerald-700 dark:text-emerald-300">
-                      {delhiveryInfo.cod ? "Prepaid & COD Available" : "Prepaid Only"}
-                    </span>
-                  </div>
+                  ) : (
+                    <div className="md:col-span-2 p-3.5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 flex items-center justify-between flex-wrap gap-2 text-xs text-rose-800 dark:text-rose-300">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">⚠️</span>
+                        <span>
+                          <strong>Delivery Unavailable</strong>: {delhiveryInfo.message || "Shipping via Delhivery is currently restricted to Maharashtra only."}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold bg-rose-100 dark:bg-rose-900/60 px-2.5 py-1 rounded-full text-rose-700 dark:text-rose-300">
+                        Outside Service Area
+                      </span>
+                    </div>
+                  )
                 )}
               </div>
             </div>
@@ -928,33 +999,35 @@ function Checkout() {
 
               {/* Submit Button */}
               <button
-                disabled={loading}
+                disabled={loading || (delhiveryInfo && delhiveryInfo.serviceable === false)}
                 onClick={handlePlaceOrder}
-                className="
+                className={`
                   w-full
                   mt-6
-                  bg-[#8B1E3F]
-                  hover:bg-[#721833]
-                  text-white
                   py-4
                   rounded-2xl
                   font-semibold
                   text-base
                   shadow-md
-                  hover:shadow-lg
                   transition-all
-                  disabled:opacity-50
                   flex
                   items-center
                   justify-center
                   gap-2
-                "
+                  ${
+                    delhiveryInfo && delhiveryInfo.serviceable === false
+                      ? "bg-gray-400 cursor-not-allowed text-white opacity-60"
+                      : "bg-[#8B1E3F] hover:bg-[#721833] text-white hover:shadow-lg cursor-pointer"
+                  }
+                `}
               >
                 {loading ? (
                   <>
                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                     Processing Order...
                   </>
+                ) : delhiveryInfo && delhiveryInfo.serviceable === false ? (
+                  "Delivery Outside Maharashtra Unavailable"
                 ) : paymentMethod === "Razorpay" ? (
                   `Pay ₹${finalTotal.toLocaleString("en-IN")} via Razorpay`
                 ) : (

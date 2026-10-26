@@ -26,10 +26,10 @@ router.post("/signup", authLimiter, async (req, res) => {
   try {
     const { name, email, phone, password } = req.body;
 
-    if (!name || (!email && !phone) || !password) {
+    if (!name || !name.trim() || !email || !email.trim() || !phone || !phone.trim() || !password || !password.trim()) {
       return res.status(400).json({
         success: false,
-        msg: "Please provide your name, email or mobile number, and password",
+        msg: "All fields are required: Full Name, Email Address, Mobile Number, and Password",
       });
     }
 
@@ -297,8 +297,15 @@ router.post("/send-otp", otpSendLimiter, async (req, res) => {
       });
     }
 
-    // If purpose is 'register', ensure mobile or email is not already taken
+    // If purpose is 'register', ensure mobile and email are provided and not already taken
     if (purpose === "register") {
+      if (!email || !email.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Email address is required to create an account",
+        });
+      }
+
       const existingUserPhone = await User.findOne({
         $or: [
           { phone: cleanedDigits },
@@ -313,15 +320,13 @@ router.post("/send-otp", otpSendLimiter, async (req, res) => {
         });
       }
 
-      if (email && email.trim()) {
-        const normalizedEmail = email.trim().toLowerCase();
-        const existingUserEmail = await User.findOne({ email: normalizedEmail });
-        if (existingUserEmail) {
-          return res.status(400).json({
-            success: false,
-            message: "An account with this email address already exists. Please Sign In.",
-          });
-        }
+      const normalizedEmail = email.trim().toLowerCase();
+      const existingUserEmail = await User.findOne({ email: normalizedEmail });
+      if (existingUserEmail) {
+        return res.status(400).json({
+          success: false,
+          message: "An account with this email address already exists. Please Sign In.",
+        });
       }
     }
 
@@ -445,30 +450,42 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
     });
 
     if (!user) {
-      // Check if provided email is already used by another account
-      const normalizedEmail = email ? email.trim().toLowerCase() : "";
-      if (normalizedEmail) {
-        const existingEmail = await User.findOne({ email: normalizedEmail });
-        if (existingEmail) {
-          return res.status(400).json({
-            success: false,
-            message: "An account with this email address already exists. Please Sign In.",
-          });
-        }
+      // All fields are required when creating a new account
+      if (!name || !name.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Full Name is required to complete registration",
+        });
       }
 
-      // Hash provided password or create fallback
-      const rawPassword = password && password.trim().length >= 6
-        ? password.trim()
-        : `phone_${Date.now()}`;
-      const hashedPassword = await bcrypt.hash(rawPassword, 10);
+      if (!email || !email.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Email Address is required to complete registration",
+        });
+      }
 
-      const finalName = (name && name.trim()) || `Patron ${cleanedDigits.slice(-4)}`;
-      const finalEmail = normalizedEmail || `${cleanedDigits}@ethnique.customer`;
+      if (!password || password.trim().length < 6) {
+        return res.status(400).json({
+          success: false,
+          message: "Password is required (minimum 6 characters) to complete registration",
+        });
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const existingEmail = await User.findOne({ email: normalizedEmail });
+      if (existingEmail) {
+        return res.status(400).json({
+          success: false,
+          message: "An account with this email address already exists. Please Sign In.",
+        });
+      }
+
+      const hashedPassword = await bcrypt.hash(password.trim(), 10);
 
       user = await User.create({
-        name: finalName,
-        email: finalEmail,
+        name: name.trim(),
+        email: normalizedEmail,
         phone: cleanedDigits,
         password: hashedPassword,
         role: "user",

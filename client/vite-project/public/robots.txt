@@ -1,0 +1,9 @@
+# Robots.txt for The Ethnique by Jayant Saree Center
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /admin
+Disallow: /api/
+
+# Sitemap location for Google Search Console
+Sitemap: https://www.theethnique.com/sitemap.xml

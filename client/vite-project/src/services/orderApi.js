@@ -47,13 +47,13 @@ const orderApi = {
     return handleResponse(response);
   },
 
-  async updateStatus(id, orderStatus) {
+  async updateStatus(id, orderStatus, cancellationReason = "") {
     const response = await fetch(
       `${BASE_URL}/${id}/status`,
       {
         method: "PUT",
         headers: getHeaders(),
-        body: JSON.stringify({ orderStatus }),
+        body: JSON.stringify({ orderStatus, cancellationReason }),
       }
     );
 

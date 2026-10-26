@@ -35,11 +35,39 @@ const reviewSchema = new mongoose.Schema(
     },
     featured: {
       type: Boolean,
-      default: true,
+      default: false,
     },
     isActive: {
       type: Boolean,
       default: true,
+    },
+    isCustomerFeedback: {
+      type: Boolean,
+      default: false,
+    },
+    orderId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Order",
+    },
+    orderRef: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    customerEmail: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    customerPhone: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    productName: {
+      type: String,
+      trim: true,
+      default: "",
     },
   },
   { timestamps: true }

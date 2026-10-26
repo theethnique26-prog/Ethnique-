@@ -130,4 +130,34 @@ router.get("/label/:waybill", async (req, res) => {
   }
 });
 
+// =====================================
+// 5. PRINTABLE GST TAX INVOICE (BILL)
+// =====================================
+router.get("/invoice/:orderId", async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    let order = null;
+
+    if (orderId && orderId.match(/^[0-9a-fA-F]{24}$/)) {
+      order = await Order.findById(orderId).populate("customer", "name email");
+    }
+
+    if (!order) {
+      order = await Order.findOne({ waybill: orderId }).populate("customer", "name email");
+    }
+
+    if (!order) {
+      return res.status(404).send("<h1>Order not found</h1>");
+    }
+
+    const html = delhiveryService.generateTaxInvoiceHtml(order);
+
+    res.setHeader("Content-Type", "text/html");
+    res.send(html);
+  } catch (error) {
+    console.error("Invoice generation error:", error);
+    res.status(500).send("Error generating tax invoice");
+  }
+});
+
 module.exports = router;

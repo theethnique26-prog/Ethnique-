@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 const adminRoutes = require("./routes/adminRoutes");
 require("dotenv").config();
 const streamifier = require("streamifier");
@@ -61,6 +62,37 @@ app.use(
 
 app.use(express.json());
 
+// Hide server technology footprint
+app.disable("x-powered-by");
+
+// Enhanced HTTP Security Headers
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginOpenerPolicy: false,
+    contentSecurityPolicy: false,
+  })
+);
+
+// Prevent NoSQL Injection: recursively strip $ and . operators
+const sanitizeInput = (obj) => {
+  if (!obj || typeof obj !== "object") return;
+  for (const key of Object.keys(obj)) {
+    if (key.startsWith("$") || key.includes(".")) {
+      delete obj[key];
+    } else if (typeof obj[key] === "object") {
+      sanitizeInput(obj[key]);
+    }
+  }
+};
+
+app.use((req, res, next) => {
+  if (req.body) sanitizeInput(req.body);
+  if (req.query) sanitizeInput(req.query);
+  if (req.params) sanitizeInput(req.params);
+  next();
+});
+
 const { apiLimiter } = require("./middleware/rateLimiter");
 
 app.set("trust proxy", 1);
@@ -104,6 +136,7 @@ app.use("/api/reports", reportsRoutes);
 app.use("/api/reels", reelRoutes);
 app.use("/api/admin/reels", reelRoutes);
 app.use("/api/payment", require("./routes/paymentRoutes"));
+app.use("/api", require("./routes/paymentRoutes"));
 app.use("/api/coupons", require("./routes/couponRoutes"));
 app.use("/api/loyalty", require("./routes/loyaltyRoutes"));
 app.use("/api/reviews", require("./routes/reviewRoutes"));

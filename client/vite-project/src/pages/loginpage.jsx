@@ -102,23 +102,39 @@ const Login = () => {
     if (e) e.preventDefault();
     resetErrors();
 
-    if (!regName.trim() || regName.trim().length < 2) {
-      setErrorMsg("Please enter your full name");
+    if (!regName.trim()) {
+      setErrorMsg("Full Name is required");
+      return;
+    }
+    if (regName.trim().length < 2) {
+      setErrorMsg("Full Name must be at least 2 characters");
       return;
     }
 
-    if (!regEmail.trim() || !regEmail.includes("@")) {
+    if (!regEmail.trim()) {
+      setErrorMsg("Email Address is required");
+      return;
+    }
+    if (!regEmail.includes("@") || !regEmail.includes(".")) {
       setErrorMsg("Please enter a valid email address");
       return;
     }
 
-    if (!regPhone || regPhone.length < 10) {
+    if (!regPhone.trim()) {
+      setErrorMsg("Mobile Number is required");
+      return;
+    }
+    if (regPhone.replace(/\D/g, "").length < 10) {
       setErrorMsg("Please enter a valid 10-digit mobile number");
       return;
     }
 
-    if (!regPassword || regPassword.length < 6) {
-      setErrorMsg("Password must be at least 6 characters");
+    if (!regPassword) {
+      setErrorMsg("Password is required");
+      return;
+    }
+    if (regPassword.length < 6) {
+      setErrorMsg("Password must be at least 6 characters long");
       return;
     }
 
@@ -159,7 +175,7 @@ const Login = () => {
     resetErrors();
 
     if (!regOtp || regOtp.trim().length < 6) {
-      setErrorMsg("Please enter the complete 6-digit verification code");
+      setErrorMsg("6-Digit Verification Code is required");
       return;
     }
 
@@ -207,7 +223,11 @@ const Login = () => {
     if (e) e.preventDefault();
     resetErrors();
 
-    if (!signInPhone || signInPhone.length < 10) {
+    if (!signInPhone || !signInPhone.trim()) {
+      setErrorMsg("Mobile Number is required");
+      return;
+    }
+    if (signInPhone.replace(/\D/g, "").length < 10) {
       setErrorMsg("Please enter a valid 10-digit mobile number");
       return;
     }
@@ -245,7 +265,7 @@ const Login = () => {
     resetErrors();
 
     if (!signInOtp || signInOtp.trim().length < 6) {
-      setErrorMsg("Please enter the complete 6-digit verification code");
+      setErrorMsg("6-Digit Verification Code is required");
       return;
     }
 
@@ -290,13 +310,13 @@ const Login = () => {
     e.preventDefault();
     resetErrors();
 
-    if (!loginEmail.trim()) {
-      setErrorMsg("Please enter your email address");
+    if (!loginEmail || !loginEmail.trim()) {
+      setErrorMsg("Email Address is required");
       return;
     }
 
     if (!loginPassword) {
-      setErrorMsg("Please enter your password");
+      setErrorMsg("Password is required");
       return;
     }
 
@@ -435,7 +455,7 @@ const Login = () => {
                 <form onSubmit={handleRegisterSendOtp} className="space-y-3.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                      Full Name
+                      Full Name <span className="text-red-500 font-bold ml-0.5">*</span>
                     </label>
                     <div className="relative">
                       <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -452,7 +472,7 @@ const Login = () => {
 
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                      Email Address
+                      Email Address <span className="text-red-500 font-bold ml-0.5">*</span>
                     </label>
                     <div className="relative">
                       <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -469,7 +489,7 @@ const Login = () => {
 
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                      Mobile Number (OTP Sent Here)
+                      Mobile Number (OTP Sent Here) <span className="text-red-500 font-bold ml-0.5">*</span>
                     </label>
                     <div className="relative flex items-center">
                       <div className="absolute left-3.5 flex items-center gap-1 text-gray-500 border-r border-gray-300 dark:border-gray-700 pr-2">
@@ -492,7 +512,7 @@ const Login = () => {
 
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                      Set Password
+                      Set Password <span className="text-red-500 font-bold ml-0.5">*</span>
                     </label>
                     <div className="relative">
                       <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -517,7 +537,7 @@ const Login = () => {
 
                   <button
                     type="submit"
-                    disabled={loading || regPhone.length < 10 || !regName || !regEmail || regPassword.length < 6}
+                    disabled={loading}
                     className="w-full py-3.5 rounded-xl bg-[#6D1830] hover:bg-[#561225] dark:bg-[#E5C583] dark:hover:bg-[#d6b36a] text-white dark:text-[#18101C] font-serif font-bold text-xs tracking-[1.5px] uppercase transition-all shadow-[0_6px_20px_rgba(109,24,48,0.25)] hover:shadow-[0_8px_25px_rgba(109,24,48,0.35)] active:scale-[0.99] disabled:opacity-50 mt-3 cursor-pointer flex items-center justify-center gap-2"
                   >
                     <KeyRound size={15} />
@@ -547,7 +567,7 @@ const Login = () => {
 
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-2 text-center">
-                      Enter 6-Digit Verification Code
+                      Enter 6-Digit Verification Code <span className="text-red-500 font-bold ml-0.5">*</span>
                     </label>
                     <div className="relative">
                       <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -587,7 +607,7 @@ const Login = () => {
 
                   <button
                     type="submit"
-                    disabled={loading || regOtp.length < 6}
+                    disabled={loading}
                     className="w-full py-3.5 rounded-xl bg-[#6D1830] hover:bg-[#561225] dark:bg-[#E5C583] dark:hover:bg-[#d6b36a] text-white dark:text-[#18101C] font-serif font-bold text-xs tracking-[1.5px] uppercase transition-all shadow-[0_6px_20px_rgba(109,24,48,0.25)] hover:shadow-[0_8px_25px_rgba(109,24,48,0.35)] active:scale-[0.99] disabled:opacity-50 mt-2 cursor-pointer flex items-center justify-center gap-2"
                   >
                     <ShieldCheck size={16} />
@@ -608,7 +628,7 @@ const Login = () => {
                     <form onSubmit={handleSignInSendOtp} className="space-y-4">
                       <div>
                         <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
-                          Registered Mobile Number
+                          Registered Mobile Number <span className="text-red-500 font-bold ml-0.5">*</span>
                         </label>
                         <div className="relative flex items-center">
                           <div className="absolute left-3.5 flex items-center gap-1 text-gray-500 border-r border-gray-300 dark:border-gray-700 pr-2">
@@ -631,7 +651,7 @@ const Login = () => {
 
                       <button
                         type="submit"
-                        disabled={loading || signInPhone.length < 10}
+                        disabled={loading}
                         className="w-full py-3.5 rounded-xl bg-[#6D1830] hover:bg-[#561225] dark:bg-[#E5C583] dark:hover:bg-[#d6b36a] text-white dark:text-[#18101C] font-serif font-bold text-xs tracking-[1.5px] uppercase transition-all shadow-[0_6px_20px_rgba(109,24,48,0.25)] hover:shadow-[0_8px_25px_rgba(109,24,48,0.35)] active:scale-[0.99] disabled:opacity-50 mt-1 cursor-pointer flex items-center justify-center gap-2"
                       >
                         <KeyRound size={15} />
@@ -660,7 +680,7 @@ const Login = () => {
 
                       <div>
                         <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-2 text-center">
-                          Enter 6-Digit OTP
+                          Enter 6-Digit OTP <span className="text-red-500 font-bold ml-0.5">*</span>
                         </label>
                         <div className="relative">
                           <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -700,7 +720,7 @@ const Login = () => {
 
                       <button
                         type="submit"
-                        disabled={loading || signInOtp.length < 6}
+                        disabled={loading}
                         className="w-full py-3.5 rounded-xl bg-[#6D1830] hover:bg-[#561225] dark:bg-[#E5C583] dark:hover:bg-[#d6b36a] text-white dark:text-[#18101C] font-serif font-bold text-xs tracking-[1.5px] uppercase transition-all shadow-[0_6px_20px_rgba(109,24,48,0.25)] hover:shadow-[0_8px_25px_rgba(109,24,48,0.35)] active:scale-[0.99] disabled:opacity-50 mt-1 cursor-pointer flex items-center justify-center gap-2"
                       >
                         <ShieldCheck size={16} />
@@ -741,7 +761,7 @@ const Login = () => {
                   <form onSubmit={handleEmailPasswordLogin} className="space-y-3.5">
                     <div>
                       <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                        Email Address
+                        Email Address <span className="text-red-500 font-bold ml-0.5">*</span>
                       </label>
                       <div className="relative">
                         <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -758,7 +778,7 @@ const Login = () => {
 
                     <div>
                       <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">
-                        Password
+                        Password <span className="text-red-500 font-bold ml-0.5">*</span>
                       </label>
                       <div className="relative">
                         <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -783,7 +803,7 @@ const Login = () => {
 
                     <button
                       type="submit"
-                      disabled={loading || !loginEmail || !loginPassword}
+                      disabled={loading}
                       className="w-full py-3.5 rounded-xl bg-[#6D1830] hover:bg-[#561225] dark:bg-[#E5C583] dark:hover:bg-[#d6b36a] text-white dark:text-[#18101C] font-serif font-bold text-xs tracking-[1.5px] uppercase transition-all shadow-[0_6px_20px_rgba(109,24,48,0.25)] hover:shadow-[0_8px_25px_rgba(109,24,48,0.35)] active:scale-[0.99] disabled:opacity-50 mt-1 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <KeyRound size={15} />
