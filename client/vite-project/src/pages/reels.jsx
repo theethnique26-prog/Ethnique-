@@ -714,7 +714,10 @@ function Reels() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            {CURATED_LOOKBOOK_STORIES.slice(0, 6).map((story) => {
+            {((allReels && allReels.length > 0 ? allReels : CURATED_LOOKBOOK_STORIES)
+              .filter((s) => s.featuredProduct?.name)
+              .slice(0, 6)
+            ).map((story) => {
               const product = story.featuredProduct;
               if (!product) return null;
 

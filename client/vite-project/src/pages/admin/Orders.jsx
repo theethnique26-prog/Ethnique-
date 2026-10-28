@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import orderApi from "../../services/orderApi";
 import { API_BASE, getShareableUrl } from "../../services/apiConfig";
-import { Truck, Printer, ExternalLink, ShieldCheck, Loader2, MessageCircle, CheckCircle2, Clock, Sparkles, MessageSquare, Send, FileText, ScanLine, Barcode } from "lucide-react";
+import { Truck, Printer, ExternalLink, ShieldCheck, Loader2, MessageCircle, CheckCircle2, Clock, Sparkles, MessageSquare, Send, FileText, ScanLine, Barcode, XCircle } from "lucide-react";
 import { generateOrderWhatsAppMessage, getWhatsAppUrl } from "../../utils/whatsappTemplates";
 
 function Orders() {
@@ -185,6 +185,7 @@ const handleDelete = async (id) => {
 
               <th className="p-4 text-left">Customer</th>
               <th className="p-4 text-left">Status</th>
+              <th className="p-4 text-left">Client Approval</th>
               <th className="p-4 text-left">Payment</th>
               <th className="p-4 text-left">Total</th>
               <th className="p-4 text-left">Date</th>
@@ -213,6 +214,12 @@ const handleDelete = async (id) => {
                     {order.customer?.email}
                   </div>
 
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {order.orderId || `ETH-2026-${order._id.slice(-4).toUpperCase()}`}
+                    </span>
+                  </div>
+
                 </td>
 
                 <td className="p-4">
@@ -221,6 +228,22 @@ const handleDelete = async (id) => {
                     <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-semibold flex items-center gap-1 mt-0.5">
                       <Truck size={10} /> {order.waybill}
                     </div>
+                  )}
+                </td>
+
+                <td className="p-4">
+                  {order.customerConfirmation === "Confirmed" ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <CheckCircle2 size={12} /> Confirmed
+                    </span>
+                  ) : order.customerConfirmation === "Declined" ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200" title={order.customerDeclineReason || "Declined by customer"}>
+                      <XCircle size={12} /> Declined
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                      <Clock size={12} /> Awaiting
+                    </span>
                   )}
                 </td>
 
@@ -244,6 +267,22 @@ const handleDelete = async (id) => {
                   >
                     View
                   </button>
+
+                  {order.shippingAddress?.phone && (
+                    <a
+                      href={getWhatsAppUrl(
+                        order.shippingAddress.phone,
+                        generateOrderWhatsAppMessage(order, "confirm_request")
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Send WhatsApp 1-Click Order Confirmation / Decline message to customer"
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                    >
+                      <MessageSquare size={12} />
+                      <span>Ask WP</span>
+                    </a>
+                  )}
 
                   <a
                     href={`${API_BASE}/delhivery/invoice/${order._id}`}
@@ -316,8 +355,11 @@ const handleDelete = async (id) => {
                 <h2 className="text-2xl font-bold">
                   Order Details
                 </h2>
-                <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-semibold">
-                  #{selectedOrder._id.slice(-8).toUpperCase()}
+                <span className="font-mono text-xs px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
+                  {selectedOrder.orderId || `ETH-2026-${selectedOrder._id.slice(-4).toUpperCase()}`}
+                </span>
+                <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-[#6D1830]/10 text-[#6D1830] dark:text-[#E5C583] border border-[#6D1830]/20 font-bold" title="Tax Invoice Number">
+                  Invoice: {selectedOrder.invoiceNo || "ETH-INV-0001"}
                 </span>
               </div>
 
@@ -356,6 +398,72 @@ const handleDelete = async (id) => {
 
             </div>
 
+            {/* Customer WhatsApp Approval Status Card */}
+            <div className={`mb-6 p-4 rounded-2xl border ${
+              selectedOrder.customerConfirmation === "Confirmed"
+                ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800"
+                : selectedOrder.customerConfirmation === "Declined"
+                ? "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800"
+                : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800"
+            }`}>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs uppercase tracking-wider font-bold text-gray-600 dark:text-gray-400">
+                      Client WhatsApp Confirmation
+                    </span>
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold inline-flex items-center gap-1 ${
+                      selectedOrder.customerConfirmation === "Confirmed"
+                        ? "bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200"
+                        : selectedOrder.customerConfirmation === "Declined"
+                        ? "bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200"
+                        : "bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-200"
+                    }`}>
+                      {selectedOrder.customerConfirmation === "Confirmed" && <CheckCircle2 size={12} />}
+                      {selectedOrder.customerConfirmation === "Declined" && <XCircle size={12} />}
+                      {selectedOrder.customerConfirmation || "Pending Response"}
+                    </span>
+                  </div>
+
+                  {selectedOrder.customerConfirmation === "Confirmed" && (
+                    <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
+                      ✅ Client clicked <strong>Confirm Order</strong> on {selectedOrder.customerConfirmedAt ? new Date(selectedOrder.customerConfirmedAt).toLocaleString() : "WhatsApp link"}. Ready for Delhivery manifest!
+                    </p>
+                  )}
+
+                  {selectedOrder.customerConfirmation === "Declined" && (
+                    <p className="text-xs text-rose-800 dark:text-rose-300 mt-1">
+                      ❌ Client clicked <strong>Cancel Order</strong>. Reason: <strong>{selectedOrder.customerDeclineReason || "Order cancelled by client"}</strong>
+                    </p>
+                  )}
+
+                  {(!selectedOrder.customerConfirmation || selectedOrder.customerConfirmation === "Pending") && (
+                    <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">
+                      ⏳ Awaiting client WhatsApp 1-tap confirmation. Send or resend confirmation link below.
+                    </p>
+                  )}
+                </div>
+
+                {selectedOrder.shippingAddress?.phone && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <a
+                      href={getWhatsAppUrl(
+                        selectedOrder.shippingAddress.phone,
+                        generateOrderWhatsAppMessage(selectedOrder, "confirm_request")
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition"
+                      title="Send pre-filled WhatsApp message with 1-click Confirm and Cancel buttons"
+                    >
+                      <MessageCircle size={14} />
+                      <span>Send WhatsApp 1-Tap Links</span>
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="grid md:grid-cols-2 gap-8">
 
               <div>
@@ -364,6 +472,8 @@ const handleDelete = async (id) => {
                   Customer
                 </h3>
 
+                <p><strong>Sold by:</strong> The Ethnique by Jayant</p>
+                <p><strong>Invoice No:</strong> <span className="font-mono text-[#6D1830] dark:text-[#E5C583] font-semibold">{selectedOrder.invoiceNo || "ETH-001"}</span></p>
                 <p><strong>Name:</strong> {selectedOrder.customer?.name}</p>
                 <p><strong>Email:</strong> {selectedOrder.customer?.email}</p>
                 <p><strong>Payment:</strong> {selectedOrder.paymentMethod}</p>
@@ -417,7 +527,13 @@ const handleDelete = async (id) => {
                       {item.name}
                     </h4>
 
-                    <p>Quantity : {item.quantity}</p>
+                    <div className="flex flex-wrap items-center gap-2 mt-1 mb-1.5">
+                      <span className="font-mono text-xs px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-[#6D1830] dark:text-amber-300 border border-[#8B1E3F]/20 font-bold">
+                        Product ID: {item.sku || item.product?.sku || (item.product?._id ? `ETH-${String(item.product._id).slice(-6).toUpperCase()}` : "ETH-PROD")}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-gray-500">Quantity : {item.quantity}</p>
 
                     <p className="text-[#6D1830] font-semibold">
                       ₹{item.price}

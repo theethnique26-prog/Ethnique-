@@ -13,9 +13,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { SITE_CONFIG } from "../services/siteConfig";
 
-const CONCIERGE_WHATSAPP = "917387020612";
-const CONCIERGE_DISPLAY_PHONE = "+91 73870 20612";
+const CONCIERGE_WHATSAPP = SITE_CONFIG.phoneRaw;
+const CONCIERGE_DISPLAY_PHONE = SITE_CONFIG.phone;
 
 const ContactPage = () => {
   const [formData, setFormData] = useState({
@@ -141,9 +142,12 @@ const ContactPage = () => {
                   <h4 className="text-xs uppercase tracking-widest text-[#B8860B] font-bold">
                     Email Liaison
                   </h4>
-                  <p className="text-sm font-medium text-[var(--text-primary)] mt-0.5">
-                    support@ethniquebyjayant.com
-                  </p>
+                  <a
+                    href={`mailto:${SITE_CONFIG.supportEmail}`}
+                    className="text-sm font-medium text-[var(--text-primary)] hover:text-[#8C2F4D] dark:hover:text-[#E8C58D] hover:underline mt-0.5 block"
+                  >
+                    {SITE_CONFIG.supportEmail}
+                  </a>
                   <p className="text-xs text-[var(--text-muted)] mt-0.5 font-light">
                     Guaranteed response from our styling concierge
                   </p>

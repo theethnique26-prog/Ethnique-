@@ -14,6 +14,9 @@ import {
   ExternalLink,
   CheckCircle2,
   RefreshCw,
+  Clock,
+  Trash2,
+  Plus,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { API_BASE } from "../../services/apiConfig";
@@ -91,6 +94,18 @@ function AdminHomepage() {
       "Over the years, our brick-and-mortar boutique earned the trust of thousands of families for weddings, festivals, and milestone occasions. To take this legacy forward into the modern era, we created Ethnique By Jayant — our contemporary digital destination delivering our finest curated sarees across India.",
     foundingYear: "1978",
     location: "Varanasi, India",
+
+    // 7. Our Journey Timeline
+    journeyTimeline: [
+      { year: "1964", title: "The Cycle Journey", description: "It started on cycle selling bedsheets and sarees from village to village." },
+      { year: "1974", title: "300 Sq. Ft. Shop", description: "Commenced its journey in a modest 300 square feet shop 1974." },
+      { year: "2000", title: "4,000 Sq. Ft. Growth", description: "Saw growth, extending its space to encompass 4000 square feet." },
+      { year: "2004", title: "Clothing Departments", description: "We ventured into multiple clothing departments. 2004." },
+      { year: "2014", title: "Retail Expansion", description: "Expanded further, establishing an expansive retail presence in Chiplun." },
+      { year: "2016", title: "The Grand Destination", description: "Inaugurated our flagship showroom housing thousands of curated weaves." },
+      { year: "2024", title: "60 Glorious Years", description: "Celebrating six decades of uncompromised customer trust and heritage." },
+      { year: "2026", title: "Ethnique Atelier Online", description: "Taking Jayant Saree Center's treasured collections digital across India." },
+    ],
   });
 
   useEffect(() => {
@@ -158,6 +173,9 @@ function AdminHomepage() {
           heritagePhilosophy: data.heritagePhilosophy ?? prev.heritagePhilosophy,
           foundingYear: data.foundingYear ?? prev.foundingYear,
           location: data.location ?? prev.location,
+          journeyTimeline: (Array.isArray(data.journeyTimeline) && data.journeyTimeline.length > 0)
+            ? data.journeyTimeline
+            : prev.journeyTimeline,
         }));
       }
     } catch (err) {
@@ -165,6 +183,35 @@ function AdminHomepage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleTimelineChange = (index, field, value) => {
+    setForm((prev) => {
+      const updated = [...(prev.journeyTimeline || [])];
+      updated[index] = { ...updated[index], [field]: value };
+      return { ...prev, journeyTimeline: updated };
+    });
+  };
+
+  const handleAddTimelineStep = () => {
+    setForm((prev) => ({
+      ...prev,
+      journeyTimeline: [
+        ...(prev.journeyTimeline || []),
+        {
+          year: `${new Date().getFullYear()}`,
+          title: "New Milestone",
+          description: "Describe the milestone achievement here.",
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveTimelineStep = (index) => {
+    setForm((prev) => ({
+      ...prev,
+      journeyTimeline: (prev.journeyTimeline || []).filter((_, idx) => idx !== index),
+    }));
   };
 
   const handleChange = (e) => {
@@ -283,6 +330,12 @@ function AdminHomepage() {
       label: "5. About Jayant Saree Center",
       icon: BookOpen,
       description: "Founding year, Varanasi location, boutique history & trust philosophy",
+    },
+    {
+      id: "timeline",
+      label: "6. Our Journey Timeline",
+      icon: Clock,
+      description: "Milestone years, titles & descriptions in the 'Our Journey' footer timeline",
     },
   ];
 
@@ -1101,6 +1154,113 @@ function AdminHomepage() {
                 placeholder="How the brand carries traditional weaving into modern digital commerce..."
                 className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-[#2C1F32] bg-gray-50/50 dark:bg-[#120B15] text-sm text-gray-900 dark:text-gray-100 leading-relaxed"
               />
+            </div>
+          </div>
+        )}
+
+        {/* 6. OUR JOURNEY TIMELINE EDITOR */}
+        {activeTab === "timeline" && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#2C1F32]">
+              <div>
+                <h3 className="text-lg font-serif font-bold text-gray-900 dark:text-[#FAF5EF] flex items-center gap-2">
+                  <Clock size={18} className="text-[#6D1830] dark:text-[#E5C583]" />
+                  <span>Our Journey Timeline Milestones</span>
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  Edit the milestone years, titles, and stories displayed in the "Our Journey" section in the footer.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddTimelineStep}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6D1830] hover:bg-[#571225] text-white text-xs font-semibold shadow-xs transition cursor-pointer self-start sm:self-auto"
+              >
+                <Plus size={14} />
+                <span>Add Milestone Year</span>
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {(form.journeyTimeline || []).map((step, idx) => (
+                <div
+                  key={idx}
+                  className="p-5 rounded-2xl bg-gray-50/70 dark:bg-[#120B15]/70 border border-gray-200/80 dark:border-[#2C1F32] space-y-3.5 transition hover:border-[#D4B483]"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-8 h-8 rounded-full bg-[#6D1830]/10 dark:bg-[#E5C583]/15 text-[#6D1830] dark:text-[#E5C583] font-serif font-bold text-xs flex items-center justify-center">
+                        {idx + 1}
+                      </span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#B8860B]">
+                        Milestone {idx + 1}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTimelineStep(idx)}
+                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                      title="Remove milestone"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Year (e.g. 1964)
+                      </label>
+                      <input
+                        type="text"
+                        value={step.year || ""}
+                        onChange={(e) => handleTimelineChange(idx, "year", e.target.value)}
+                        placeholder="e.g. 1964"
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#2C1F32] bg-white dark:bg-[#18101C] text-sm font-bold text-gray-900 dark:text-gray-100"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                        Milestone Title
+                      </label>
+                      <input
+                        type="text"
+                        value={step.title || ""}
+                        onChange={(e) => handleTimelineChange(idx, "title", e.target.value)}
+                        placeholder="e.g. The Cycle Journey"
+                        className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#2C1F32] bg-white dark:bg-[#18101C] text-sm font-semibold text-gray-900 dark:text-gray-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                      Milestone Description Story
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={step.description || ""}
+                      onChange={(e) => handleTimelineChange(idx, "description", e.target.value)}
+                      placeholder="e.g. It started on cycle selling bedsheets and sarees from village to village."
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#2C1F32] bg-white dark:bg-[#18101C] text-xs text-gray-900 dark:text-gray-100 leading-relaxed"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={handleAddTimelineStep}
+                className="w-full py-3 rounded-2xl border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-[#6D1830] dark:hover:border-[#E5C583] text-gray-600 dark:text-gray-400 hover:text-[#6D1830] dark:hover:text-[#E5C583] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <Plus size={16} />
+                <span>Add Another Milestone Step</span>
+              </button>
             </div>
           </div>
         )}

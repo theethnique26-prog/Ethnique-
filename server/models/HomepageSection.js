@@ -120,6 +120,27 @@ const homepageSectionSchema = new mongoose.Schema(
     },
     foundingYear: { type: String, default: "1978" },
     location: { type: String, default: "Varanasi, India" },
+
+    // 7. Our Journey Timeline Milestones
+    journeyTimeline: {
+      type: [
+        {
+          year: { type: String, default: "" },
+          title: { type: String, default: "" },
+          description: { type: String, default: "" },
+        },
+      ],
+      default: [
+        { year: "1964", title: "The Cycle Journey", description: "It started on cycle selling bedsheets and sarees from village to village." },
+        { year: "1974", title: "300 Sq. Ft. Shop", description: "Commenced its journey in a modest 300 square feet shop 1974." },
+        { year: "2000", title: "4,000 Sq. Ft. Growth", description: "Saw growth, extending its space to encompass 4000 square feet." },
+        { year: "2004", title: "Clothing Departments", description: "We ventured into multiple clothing departments. 2004." },
+        { year: "2014", title: "Retail Expansion", description: "Expanded further, establishing an expansive retail presence in Chiplun." },
+        { year: "2016", title: "The Grand Destination", description: "Inaugurated our flagship showroom housing thousands of curated weaves." },
+        { year: "2024", title: "60 Glorious Years", description: "Celebrating six decades of uncompromised customer trust and heritage." },
+        { year: "2026", title: "Ethnique Atelier Online", description: "Taking Jayant Saree Center's treasured collections digital across India." },
+      ],
+    },
   },
   {
     strict: false,

@@ -150,6 +150,17 @@ router.get("/invoice/:orderId", async (req, res) => {
       return res.status(404).send("<h1>Order not found</h1>");
     }
 
+    // Auto-generate invoice number in ETH-001 format if not yet assigned
+    if (!order.invoiceNo) {
+      try {
+        const count = await Order.countDocuments({ createdAt: { $lte: order.createdAt } });
+        order.invoiceNo = `ETH-${String(count > 0 ? count : 1).padStart(3, "0")}`;
+        await Order.updateOne({ _id: order._id }, { $set: { invoiceNo: order.invoiceNo } });
+      } catch (err) {
+        order.invoiceNo = "ETH-001";
+      }
+    }
+
     const html = delhiveryService.generateTaxInvoiceHtml(order);
 
     res.setHeader("Content-Type", "text/html");

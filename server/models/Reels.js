@@ -17,6 +17,46 @@ const reelSchema = new mongoose.Schema(
     required: true,
   },
 
+  category: {
+    type: String,
+    default: "Drape & Styling",
+  },
+
+  description: {
+    type: String,
+    default: "",
+  },
+
+  duration: {
+    type: String,
+    default: "0:45",
+  },
+
+  views: {
+    type: String,
+    default: "18.5K",
+  },
+
+  likes: {
+    type: Number,
+    default: 1120,
+  },
+
+  sareeName: {
+    type: String,
+    default: "",
+  },
+
+  sareePrice: {
+    type: Number,
+    default: 0,
+  },
+
+  sareeImage: {
+    type: String,
+    default: "",
+  },
+
   active: {
     type: Boolean,
     default: true,

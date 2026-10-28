@@ -82,6 +82,19 @@ const productSchema = new mongoose.Schema(
   }
 );
 
+// Auto-generate unique Product ID / SKU if not provided (e.g. ETH-PAI-839201)
+productSchema.pre("validate", function (next) {
+  if (!this.sku || !String(this.sku).trim()) {
+    const rawCat = String(this.category || "SAR").toUpperCase().replace(/[^A-Z]/g, "");
+    const prefix = rawCat.slice(0, 3) || "SAR";
+    const randomDigits = Math.floor(100000 + Math.random() * 900000);
+    this.sku = `ETH-${prefix}-${randomDigits}`;
+  } else {
+    this.sku = String(this.sku).trim().toUpperCase();
+  }
+  next();
+});
+
 module.exports = mongoose.model(
   "Product",
   productSchema

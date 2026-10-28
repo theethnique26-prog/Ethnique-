@@ -32,6 +32,7 @@ import ReturnsPage from "./pages/ReturnsPage.jsx";
 import LoyaltyPage from "./pages/loyalty.jsx";
 import Profile from "./pages/profile.jsx";
 import FeedbackPage from "./pages/FeedbackPage.jsx";
+import OrderActionPage from "./pages/OrderActionPage.jsx";
 import Homepage from "./pages/admin/AdminHomepage.jsx";
 import Banners from "./pages/admin/Banners.jsx";
 
@@ -42,6 +43,7 @@ import Reports from "./pages/admin/Reports.jsx";
 import AdminCoupons from "./pages/admin/AdminCoupons.jsx";
 import AdminReviews from "./pages/admin/AdminReviews.jsx";
 import AnimatedRoyalBackdrop from "./components/AnimatedRoyalBackdrop.jsx";
+import ScrollToTop from "./components/ScrollToTop.jsx";
 
 function AppContent() {
   const location = useLocation();
@@ -51,6 +53,7 @@ function AppContent() {
 
   return (
     <div className={!isAdminRoute ? "traditional-heritage-canvas selection:bg-[#D4B483]/30 selection:text-[#6D1830]" : ""}>
+      <ScrollToTop />
       {!isAdminRoute && <AnimatedRoyalBackdrop />}
       <div className={!isAdminRoute ? "traditional-heritage-content" : ""}>
         {!isAdminRoute && <Navbar />}
@@ -97,6 +100,8 @@ function AppContent() {
       <Route path="/contact" element={<ContactPage />} />
       <Route path="/shipping" element={<ShippingPage />} />
       <Route path="/returns" element={<ReturnsPage />} />
+      <Route path="/order-action/:orderId" element={<OrderActionPage />} />
+      <Route path="/order/confirm/:orderId" element={<OrderActionPage />} />
 
       {/* Admin Login */}
       <Route

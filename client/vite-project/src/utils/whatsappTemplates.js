@@ -14,7 +14,7 @@ export const generateOrderWhatsAppMessage = (order, type = "status") => {
   if (!order || !order.shippingAddress) return "";
 
   const name = order.shippingAddress.fullName || "Valued Patron";
-  const orderRef = order._id ? order._id.slice(-6).toUpperCase() : "";
+  const orderRef = order.orderId || (order._id ? `ETH-2026-${order._id.slice(-4).toUpperCase()}` : "ETH-ORD");
   const itemsText = (order.items || [])
     .map((i) => `• ${i.name} (Qty: ${i.quantity || 1})`)
     .join("\n") || "Handcrafted Saree";
@@ -35,9 +35,15 @@ export const generateOrderWhatsAppMessage = (order, type = "status") => {
   const feedbackUrl = getShareableUrl(`/feedback?order=${order._id || orderRef}`);
 
   switch (type) {
-    case "confirmed":
+    case "confirm_request":
     case "placed":
-      return `✨ *ETHNIQUE BY JAYANT SAREE CENTER* ✨\n\nHi ${name}! 🛍️ Thank you for shopping with us!\n\nYour order *#${orderRef}* has been *CONFIRMED* and is currently being hand-inspected and packed with care at our Chiplun atelier.\n\n📦 *Item(s):*\n${itemsText}\n\n💰 *Total Amount:* ₹${total} (${paymentMode})\n📍 *Delivery Address:* ${address}\n\nWe will share your Delhivery live courier tracking link as soon as your parcel is dispatched! ✨\n\nNeed assistance? Reply to this message or contact our concierge at +91 73870 20612.\nhttps://www.theethnique.com`;
+      const orderIdStr = order._id || orderRef;
+      const confirmUrl = getShareableUrl(`/order-action/${orderIdStr}?action=confirm`);
+      const cancelUrl = getShareableUrl(`/order-action/${orderIdStr}?action=decline`);
+      return `✨ *ETHNIQUE BY JAYANT SAREE CENTER* ✨\n\nHi ${name}! 🛍️ Thank you for shopping with us!\n\nYour order *#${orderRef}* has been received at our Chiplun atelier.\n\n📦 *Item(s):*\n${itemsText}\n\n💰 *Total Amount:* ₹${total} (${paymentMode})\n📍 *Delivery Address:* ${address}\n\n━━━━━━━━━━━━━━━━━━━━━━\n⚡ *ACTION REQUIRED: CONFIRM YOUR ORDER*\nTo proceed with ceremonial handloom inspection and express dispatch via *Delhivery*, please choose below:\n\n👉 *TAP TO CONFIRM ORDER:*\n${confirmUrl}\n\n👉 *TAP TO CANCEL ORDER:*\n${cancelUrl}\n━━━━━━━━━━━━━━━━━━━━━━\n\nNeed assistance? Reply directly to this message or contact our concierge at +91 73870 20612.\nhttps://www.theethnique.com`;
+
+    case "confirmed":
+      return `✨ *ETHNIQUE BY JAYANT SAREE CENTER* ✨\n\nHi ${name}! 🛍️ Thank you for shopping with us!\n\nYour order *#${orderRef}* is *CONFIRMED* and is currently being hand-inspected and packed with care at our Chiplun atelier.\n\n📦 *Item(s):*\n${itemsText}\n\n💰 *Total Amount:* ₹${total} (${paymentMode})\n📍 *Delivery Address:* ${address}\n\nWe will share your Delhivery live courier tracking link as soon as your parcel is dispatched! ✨\n\nNeed assistance? Reply to this message or contact our concierge at +91 73870 20612.\nhttps://www.theethnique.com`;
 
     case "shipped":
       return `🚚 *YOUR ETHNIQUE DRAPE IS ON ITS WAY!* ✨\n\nHi ${name}, great news! Your order *#${orderRef}* has been handed over to *Delhivery Surface Express*.\n\n🔖 *Delhivery Tracking AWB:* ${waybill || "Assigned"}\n📦 *Carrier:* Delhivery Surface Express B2C\n📍 *Destination:* ${order.shippingAddress.city || "Chiplun"}, PIN ${order.shippingAddress.pincode || ""}\n\n🔗 *Track Your Parcel Live on Delhivery:*\n${trackingUrl}\n\nExpect delivery in 2-4 business days. Keep an eye out for your royal drape! 💖\n\nWith love,\n*Ethnique by Jayant Saree Center* (+91 73870 20612)`;

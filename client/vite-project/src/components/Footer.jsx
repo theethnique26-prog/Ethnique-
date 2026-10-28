@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   FaInstagram,
   FaFacebookF,
@@ -17,9 +17,44 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
+import { SITE_CONFIG } from "../services/siteConfig";
+import { API_BASE } from "../services/apiConfig";
+
+const defaultTimeline = [
+  { year: "1964", title: "The Cycle Journey", description: "It started on cycle selling bedsheets and sarees from village to village." },
+  { year: "1974", title: "300 Sq. Ft. Shop", description: "Commenced its journey in a modest 300 square feet shop 1974." },
+  { year: "2000", title: "4,000 Sq. Ft. Growth", description: "Saw growth, extending its space to encompass 4000 square feet." },
+  { year: "2004", title: "Clothing Departments", description: "We ventured into multiple clothing departments. 2004." },
+  { year: "2014", title: "Retail Expansion", description: "Expanding modern multistory flagship retail presence." },
+  { year: "2023", title: "Grand Showroom", description: "Architectural grandeur & modern bridal destination showroom." },
+  { year: "2024", title: "50 Golden Years", description: "Celebrating its 50th year with a legacy of goodwill and satisfied customers." },
+  { year: "2026", title: "Ethnique Online", description: "Taking Jayant Saree Center's treasured collections digital across India." },
+];
 
 const Footer = () => {
   const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [timeline, setTimeline] = useState(defaultTimeline);
+
+  useEffect(() => {
+    const fetchTimeline = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/homepage`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.journeyTimeline) && data.journeyTimeline.length > 0) {
+            setTimeline(data.journeyTimeline);
+          }
+        }
+      } catch (err) {
+        // Fallback to default timeline
+      }
+    };
+    fetchTimeline();
+  }, []);
+
+  const handleFooterNav = () => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  };
 
   const handleNewsletterSubmit = (e) => {
     e.preventDefault();
@@ -33,8 +68,7 @@ const Footer = () => {
 
   return (
     <footer className="mt-16 bg-[#FAF7F2] dark:bg-[#0E0B0F] border-t border-[#E8E2DC] dark:border-[#261D2B] transition-colors duration-400">
-
-      {/* --- Section 1: Our Journey Timeline --- */}
+      {/* --- Section 1: Our Journey Timeline (Dynamic & Editable in Admin) --- */}
       <section className="py-20 bg-[#F4EFEA]/70 dark:bg-[#130E17]/80 border-b border-[#E8E2DC] dark:border-[#261D2B]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
@@ -53,141 +87,24 @@ const Footer = () => {
             </p>
           </div>
 
-          <div className="space-y-12 sm:space-y-16">
-            {/* Row 1: 1964 - 2004 */}
-            <div className="relative">
-              {/* Connected Golden Line for Desktop */}
-              <div className="hidden md:block absolute top-7 left-[8%] right-[8%] h-[2px] bg-gradient-to-r from-[#D4B483]/30 via-[#C8A261] to-[#D4B483]/30" />
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-8 sm:gap-10 relative">
-                {/* Step 1: 1964 */}
-                <div className="text-center group transition-all duration-400">
+          {/* Dynamic Timeline Grid */}
+          <div className="relative">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10 relative">
+              {timeline.map((step, idx) => (
+                <div key={idx} className="text-center group transition-all duration-400">
                   <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">1964</span>
+                    <span className="relative z-10">{step.year}</span>
                   </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
+                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all min-h-[140px] flex flex-col justify-center">
                     <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      The Cycle Journey
+                      {step.title}
                     </h3>
                     <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      It started on cycle selling bedsheets and sarees from village to village.
+                      {step.description}
                     </p>
                   </div>
                 </div>
-
-                {/* Step 2: 1974 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">1974</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      300 Sq. Ft. Shop
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      Commenced its journey in a modest 300 square feet shop 1974.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 3: 2000 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">2000</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      4,000 Sq. Ft. Growth
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      Saw growth, extending its space to encompass 4000 square feet.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 4: 2004 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">2004</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      Clothing Departments
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      We ventured into multiple clothing departments. 2004.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Row 2: 2014 - 2026 */}
-            <div className="relative">
-              {/* Connected Golden Line for Desktop */}
-              <div className="hidden md:block absolute top-7 left-[8%] right-[8%] h-[2px] bg-gradient-to-r from-[#D4B483]/30 via-[#C8A261] to-[#D4B483]/30" />
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-8 sm:gap-10 relative">
-                {/* Step 5: 2014 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">2014</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      Retail Expansion
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      Expanding modern multistory flagship retail presence.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 6: 2023 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">2023</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      Grand Showroom
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      Architectural grandeur & modern bridal destination showroom.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 7: 2024 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#6D1830] to-[#8C2F4D] dark:from-[#2A1C2E] dark:to-[#45274A] border-4 border-white dark:border-[#130E17] shadow-lg flex items-center justify-center text-[#E5C583] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">2024</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#E8E2DC]/80 dark:border-[#2C2030] shadow-sm group-hover:shadow-md group-hover:border-[#D4B483] transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      50 Golden Years
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      Celebrating its 50th year with a legacy of goodwill and satisfied customers.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 8: 2026 */}
-                <div className="text-center group transition-all duration-400">
-                  <div className="relative w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#B8860B] to-[#D4AF37] dark:from-[#E5C583] dark:to-[#C8A261] border-4 border-white dark:border-[#130E17] shadow-xl flex items-center justify-center text-[#1E1220] font-serif font-bold text-base mb-5 group-hover:scale-110 transition-transform duration-300">
-                    <span className="relative z-10">2026</span>
-                  </div>
-                  <div className="p-5 rounded-2xl bg-white/70 dark:bg-[#1A141F]/70 border border-[#D4B483] dark:border-[#E5C583]/50 shadow-md group-hover:shadow-xl transition-all">
-                    <h3 className="font-serif text-lg font-bold text-[#2B2B2B] dark:text-[#FAF5EF]">
-                      Went Digital
-                    </h3>
-                    <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-2 font-light leading-relaxed">
-                      Went digital with Ethnique By Jayant, bringing our curated sarees directly to digital shoppers.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
@@ -197,7 +114,6 @@ const Footer = () => {
       <section className="py-12 border-b border-[#E8E2DC] dark:border-[#261D2B]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
-
             <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/60 dark:bg-[#18121D]/60 border border-[#E8E2DC]/70 dark:border-[#281D2D]">
               <div className="p-3 rounded-full bg-[#6D1830]/10 dark:bg-[#E5C583]/15 text-[#6D1830] dark:text-[#E5C583]">
                 <Truck size={22} />
@@ -249,53 +165,32 @@ const Footer = () => {
                   Secure Checkout
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 font-light">
-                  100% Insured Delivery
+                  Razorpay & COD Protected
                 </p>
               </div>
             </div>
-
           </div>
         </div>
       </section>
 
-      {/* --- Section 3: Main Footer Content --- */}
+      {/* --- Section 3: Main Navigation & Atelier Links --- */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-12">
-
-          {/* Brand & Newsletter (Spans 2 cols) */}
-          <div className="lg:col-span-2">
-            <h2 className="text-2xl font-serif text-[#6D1830] dark:text-[#E5C583] tracking-wider font-bold mb-3">
-              ETHNIQUE <span className="text-xs tracking-[4px] block font-sans uppercase font-light text-[#B8860B]">By Jayant</span>
-            </h2>
-
-            <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed font-light max-w-sm mt-3">
-              From the house of Jayant Saree Center, bringing exquisite ethnic wear and curated designer sarees tailored for every special celebration.
-            </p>
-
-            {/* Newsletter */}
-            <div className="mt-6">
-              <p className="text-xs font-semibold tracking-wider uppercase text-[#8C2F4D] dark:text-[#E5C583] mb-2 flex items-center gap-1.5">
-                <Mail size={14} />
-                <span>Join the Connoisseurs Circle</span>
-              </p>
-              <form onSubmit={handleNewsletterSubmit} className="flex gap-2 max-w-sm">
-                <input
-                  type="email"
-                  value={newsletterEmail}
-                  onChange={(e) => setNewsletterEmail(e.target.value)}
-                  placeholder="Enter your email"
-                  className="flex-1 px-4 py-2.5 rounded-full text-xs bg-white dark:bg-[#1A141F] border border-[#E8E2DC] dark:border-[#2C2132] focus:outline-none focus:border-[#D4B483] dark:text-white"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-full bg-[#6D1830] hover:bg-[#8C2F4D] dark:bg-[#E5C583] dark:hover:bg-[#D4B483] text-white dark:text-black text-xs font-semibold tracking-wider uppercase transition shadow-md"
-                >
-                  Join
-                </button>
-              </form>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-8">
+          {/* Brand Column */}
+          <div className="lg:col-span-2 space-y-4">
+            <div className="inline-block">
+              <span className="font-serif text-2xl font-bold tracking-[3px] text-[#6D1830] dark:text-[#E5C583] uppercase block">
+                The Ethnique
+              </span>
+              <span className="text-[10px] tracking-[4px] text-gray-500 dark:text-gray-400 uppercase block font-medium">
+                By Jayant Saree Center
+              </span>
             </div>
 
-            {/* Social Links - Accessible Facebook and Pinterest Placement */}
+            <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm leading-relaxed font-light">
+              Crafting sacred bridal heirlooms, traditional Banarasi treasures, and breathable everyday handlooms since 1964.
+            </p>
+
             <div className="flex gap-4 mt-6 text-gray-600 dark:text-gray-400">
               <a
                 href="https://www.facebook.com/ethniquebyjayant"
@@ -346,12 +241,12 @@ const Footer = () => {
               Shop Collections
             </h3>
             <ul className="space-y-2.5 text-xs text-gray-600 dark:text-gray-400">
-              <li><Link to="/products" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">All Collections</Link></li>
-              <li><Link to="/products?cat=cotton" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Pure Cotton Sarees</Link></li>
-              <li><Link to="/products?cat=art" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Art Sarees</Link></li>
-              <li><Link to="/products?cat=silk" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Designer Silk Edit</Link></li>
-              <li><Link to="/products?cat=maheshwari" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Maheshwari Drapes</Link></li>
-              <li><Link to="/reels" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Video Lookbook</Link></li>
+              <li><Link to="/products" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">All Collections</Link></li>
+              <li><Link to="/products?cat=cotton" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Pure Cotton Sarees</Link></li>
+              <li><Link to="/products?cat=art" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Art Sarees</Link></li>
+              <li><Link to="/products?cat=silk" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Designer Silk Edit</Link></li>
+              <li><Link to="/products?cat=maheshwari" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Maheshwari Drapes</Link></li>
+              <li><Link to="/reels" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Video Lookbook</Link></li>
             </ul>
           </div>
 
@@ -361,10 +256,10 @@ const Footer = () => {
               Customer Care
             </h3>
             <ul className="space-y-2.5 text-xs text-gray-600 dark:text-gray-400">
-              <li><Link to="/about" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Heritage Story</Link></li>
-              <li><Link to="/contact" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Contact & Concierge</Link></li>
-              <li><Link to="/shipping" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Insured Shipping & Store Policy</Link></li>
-              <li><Link to="/loyalty" className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Privilege Rewards Club</Link></li>
+              <li><Link to="/about" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Heritage Story</Link></li>
+              <li><Link to="/contact" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Contact & Concierge</Link></li>
+              <li><Link to="/shipping" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Insured Shipping & Store Policy</Link></li>
+              <li><Link to="/loyalty" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Privilege Rewards Club</Link></li>
             </ul>
           </div>
 
@@ -375,13 +270,14 @@ const Footer = () => {
             </h3>
             <div className="space-y-2 text-xs text-gray-600 dark:text-gray-400 leading-relaxed font-light">
               <p className="font-semibold text-gray-800 dark:text-gray-200">Boutique Inquiries</p>
-              <a href="mailto:support@ethniquebyjayant.com" className="hover:underline block">support@ethniquebyjayant.com</a>
-              <a href="https://wa.me/917387020612" target="_blank" rel="noreferrer" className="hover:underline block text-[#6D1830] dark:text-[#E5C583] font-medium">
-                +91 73870 20612 (WhatsApp Concierge)
+              <a href={`mailto:${SITE_CONFIG.supportEmail}`} className="hover:underline block text-[#6D1830] dark:text-[#E5C583]">
+                {SITE_CONFIG.supportEmail}
+              </a>
+              <a href={SITE_CONFIG.whatsappUrl} target="_blank" rel="noreferrer" className="hover:underline block text-[#6D1830] dark:text-[#E5C583] font-medium">
+                {SITE_CONFIG.phone} (WhatsApp Concierge)
               </a>
             </div>
           </div>
-
         </div>
       </div>
 
@@ -390,15 +286,14 @@ const Footer = () => {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <p>© {new Date().getFullYear()} Ethnique By Jayant. All Rights Reserved.</p>
           <div className="flex items-center gap-4 text-xs">
-            <Link to="/shipping" className="hover:underline">Shipping</Link>
+            <Link to="/shipping" onClick={handleFooterNav} className="hover:underline">Shipping</Link>
             <span>&bull;</span>
-            <Link to="/returns" className="hover:underline">Returns</Link>
+            <Link to="/returns" onClick={handleFooterNav} className="hover:underline">Returns</Link>
             <span>&bull;</span>
-            <Link to="/contact" className="hover:underline">Privacy & Terms</Link>
+            <Link to="/contact" onClick={handleFooterNav} className="hover:underline">Privacy & Terms</Link>
           </div>
         </div>
       </div>
-
     </footer>
   );
 };

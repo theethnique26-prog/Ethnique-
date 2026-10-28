@@ -218,8 +218,8 @@ class DelhiveryService {
               order_date: order.createdAt ? new Date(order.createdAt).toISOString() : new Date().toISOString(),
               total_amount: Number(order.totalAmount || 0),
               seller_add: "1724, Vardhman Bhavan, 1st Floor, Chiplun, Maharashtra 415605",
-              seller_name: "Ethnique by Jayant Saree Center",
-              seller_inv: `INV-${orderRef.slice(-6).toUpperCase()}`,
+              seller_name: "The Ethnique by Jayant",
+              seller_inv: order.invoiceNo || `ETH-${orderRef.slice(-3).toUpperCase()}`,
               quantity: order.items?.reduce((acc, i) => acc + (i.quantity || 1), 0) || 1,
               weight: weightGrams,
               shipment_width: 25,
@@ -508,7 +508,7 @@ class DelhiveryService {
       <div class="header">
         <div>
           <div class="brand-title">THE ETHNIQUE</div>
-          <div style="font-size: 9px; color: #555;">Jayant Saree Center • Chiplun • Est. 1978</div>
+          <div style="font-size: 9px; color: #555;">The Ethnique by Jayant • Chiplun • Est. 1978</div>
         </div>
         <div class="delhivery-badge">DELHIVERY SURFACE B2C</div>
       </div>
@@ -565,7 +565,7 @@ class DelhiveryService {
       <div class="footer">
         <div>
           <strong>Return / Shipper:</strong><br>
-          Jayant Saree Center, Main Bazaar Road,<br>
+          The Ethnique by Jayant, Main Bazaar Road,<br>
           Chiplun, Ratnagiri, Maharashtra - 415605 (Tel: +91 73870 20612)
         </div>
         <div style="text-align: right;">
@@ -590,7 +590,7 @@ class DelhiveryService {
     const items = order.items || [];
     const isCod = order.paymentMethod === "COD";
     const orderRef = (order._id?.toString() || "").slice(-8).toUpperCase();
-    const invoiceNo = `INV-ETH-2026-${(order._id?.toString() || "").slice(-6).toUpperCase()}`;
+    const invoiceNo = order.invoiceNo || "ETH-001";
     const invoiceDate = new Date(order.createdAt || Date.now()).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
@@ -776,10 +776,10 @@ class DelhiveryService {
     <div class="header">
       <div>
         <div class="brand-name">THE ETHNIQUE</div>
-        <div class="brand-subtitle">BY JAYANT SAREE CENTER • ATELIER CHIPLUN</div>
+        <div class="brand-subtitle">BY JAYANT • ATELIER CHIPLUN</div>
         <div style="font-size: 10px; color: #555; margin-top: 4px;">
           Main Bazaar Road, Chiplun, Ratnagiri, Maharashtra - 415605<br>
-          Tel: +91 73870 20612 | Email: theethnique26@gmail.com<br>
+          Tel: +91 73870 20612 | Email: ${process.env.SUPPORT_EMAIL || "support@theethnique.com"}<br>
           Website: www.theethnique.com | GSTIN: 27AAAPJ1978A1Z9
         </div>
       </div>
@@ -811,8 +811,8 @@ class DelhiveryService {
     <!-- Bill To / Ship To Grid -->
     <div class="address-grid">
       <div>
-        <div class="section-title">Sold By (Shipper):</div>
-        <strong>Jayant Saree Center &amp; The Ethnique</strong><br>
+        <div class="section-title">Sold by:</div>
+        <strong>The Ethnique by Jayant</strong><br>
         Main Bazaar Road, Near Municipality,<br>
         Chiplun, Ratnagiri District, Maharashtra - 415605<br>
         Phone: +91 73870 20612<br>
@@ -853,7 +853,7 @@ class DelhiveryService {
               <td>${index + 1}</td>
               <td>
                 <strong>${item.name}</strong><br>
-                <span style="font-size: 9px; color: #666;">Handloom Pure Saree • Jayant Saree Center Masterweave</span>
+                <span style="font-size: 9px; color: #666;">Handloom Pure Saree • The Ethnique by Jayant</span>
               </td>
               <td style="text-align: center; font-family: monospace;">5208 / 5407</td>
               <td style="text-align: center;">${qty}</td>
@@ -923,8 +923,8 @@ class DelhiveryService {
       </div>
 
       <div class="sign-box">
-        <div style="font-size: 10px; color: #555;">For THE ETHNIQUE</div>
-        <div class="sign-line">Authorized Signatory<br>Jayant Saree Center</div>
+        <div style="font-size: 10px; color: #555;">For THE ETHNIQUE BY JAYANT</div>
+        <div class="sign-line">Authorized Signatory<br>The Ethnique by Jayant</div>
       </div>
     </div>
   </div>

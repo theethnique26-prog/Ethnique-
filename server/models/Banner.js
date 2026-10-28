@@ -18,10 +18,30 @@ const bannerSchema = new mongoose.Schema(
 
     buttonLink: String,
 
+    badgeText: {
+      type: String,
+      default: "",
+    },
+
     position: {
       type: String,
       enum: ["Top", "Middle", "Bottom"],
       default: "Top",
+    },
+
+    showOnHomepage: {
+      type: Boolean,
+      default: true,
+    },
+
+    showOnProductsPage: {
+      type: Boolean,
+      default: true,
+    },
+
+    priority: {
+      type: Number,
+      default: 0,
     },
 
     active: {

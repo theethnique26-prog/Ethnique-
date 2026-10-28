@@ -13,6 +13,11 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
     },
 
+    sku: {
+      type: String,
+      default: "",
+    },
+
     image: {
       type: String,
       default: "",
@@ -139,6 +144,20 @@ const orderSchema = new mongoose.Schema(
       default: "",
     },
 
+    // Customer WhatsApp Order Confirmation / Decline Tracking
+    customerConfirmation: {
+      type: String,
+      enum: ["Pending", "Confirmed", "Declined"],
+      default: "Pending",
+    },
+    customerConfirmedAt: {
+      type: Date,
+    },
+    customerDeclineReason: {
+      type: String,
+      default: "",
+    },
+
     // Logistics & Delhivery Integration
     shippingProvider: {
       type: String,
@@ -163,10 +182,46 @@ const orderSchema = new mongoose.Schema(
       type: Array,
       default: [],
     },
+
+    // Branded Fixed-Type Order ID (e.g. ETH-2026-0001)
+    orderId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+
+    // Tax Invoice Number (e.g. ETH-INV-0001)
+    invoiceNo: {
+      type: String,
+      default: "",
+    },
   },
   {
     timestamps: true,
   }
 );
+
+orderSchema.pre("save", async function () {
+  const year = new Date().getFullYear();
+
+  if (!this.orderId) {
+    try {
+      const count = await this.constructor.countDocuments();
+      this.orderId = `ETH-${year}-${String(count + 1).padStart(4, "0")}`;
+    } catch {
+      const fallbackNum = Math.floor(1000 + Math.random() * 9000);
+      this.orderId = `ETH-${year}-${fallbackNum}`;
+    }
+  }
+
+  if (!this.invoiceNo) {
+    try {
+      const count = await this.constructor.countDocuments();
+      this.invoiceNo = `ETH-INV-${String(count + 1).padStart(4, "0")}`;
+    } catch {
+      this.invoiceNo = `ETH-INV-0001`;
+    }
+  }
+});
 
 module.exports = mongoose.model("Order", orderSchema);

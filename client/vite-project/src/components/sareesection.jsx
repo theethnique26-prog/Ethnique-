@@ -103,41 +103,21 @@ function SareeSection() {
             </p>
           </div>
 
-          {/* Category Filter Pills & Explore Link */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {[
-              { id: "all", label: "All Sarees" },
-              { id: "cotton", label: "Pure Cotton" },
-              { id: "silk", label: "Pure Silk" },
-              { id: "festive", label: "Festive Edit" },
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setActiveCategory(cat.id)}
-                className={`
-                  px-4 py-2 rounded-full text-xs font-medium tracking-wider uppercase transition-all duration-300
-                  ${
-                    activeCategory === cat.id
-                      ? "bg-[#6D1830] dark:bg-[#E5C583] text-white dark:text-black shadow-md scale-[1.03]"
-                      : "bg-white/80 dark:bg-[#1A111E] text-gray-700 dark:text-gray-300 border border-[#E8DFD3] dark:border-[#2C1F32] hover:border-[#D4B483]"
-                  }
-                `}
-              >
-                {cat.label}
-              </button>
-            ))}
-
+          {/* Explore Full Gallery Link */}
+          <div>
             <Link
               to="/products"
               className="
-                inline-flex items-center gap-1.5 ml-2
-                text-xs sm:text-sm font-semibold tracking-wider uppercase
-                text-[#8C2F4D] dark:text-[#E5C583]
-                hover:underline transition-all
+                inline-flex items-center gap-2 px-5 py-2.5 rounded-full
+                text-xs sm:text-sm font-semibold tracking-widest uppercase
+                text-[#6D1830] dark:text-[#E5C583] bg-[#6D1830]/5 dark:bg-[#E5C583]/10
+                border border-[#6D1830]/20 dark:border-[#E5C583]/30
+                hover:bg-[#6D1830] hover:text-white dark:hover:bg-[#E5C583] dark:hover:text-black
+                transition-all duration-300 shadow-2xs group
               "
             >
-              <span>{featuredSection?.viewAllButtonText || "Explore All"}</span>
-              <ArrowRight size={15} />
+              <span>{featuredSection?.viewAllButtonText || "View Full Gallery"}</span>
+              <ArrowRight size={15} className="group-hover:translate-x-1 transition-transform" />
             </Link>
           </div>
         </div>
