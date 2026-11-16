@@ -22,8 +22,17 @@ const ShippingTracker = ({ status, cancellationReason }) => {
     );
   }
 
-  const steps = ["Pending", "Confirmed", "Packed", "Shipped", "Delivered"];
-  const currentStep = steps.indexOf(status);
+  const steps = ["Pending", "Confirmed", "Packed", "Shipped", "In Transit", "Delivered"];
+  const stepMap = {
+    Pending: 0,
+    Confirmed: 1,
+    Packed: 2,
+    Shipped: 3,
+    "In Transit": 4,
+    "Out for Delivery": 4,
+    Delivered: 5,
+  };
+  const currentStep = stepMap[status] !== undefined ? stepMap[status] : steps.indexOf(status);
 
   return (
     <div className="mt-5">
@@ -59,7 +68,7 @@ const ShippingTracker = ({ status, cancellationReason }) => {
         <div
           className="h-full bg-[#6D1830] dark:bg-[#E5C583] transition-all duration-500"
           style={{
-            width: currentStep < 0 ? "0%" : `${(currentStep / 4) * 100}%`,
+            width: currentStep < 0 ? "0%" : `${(currentStep / (steps.length - 1)) * 100}%`,
           }}
         />
       </div>

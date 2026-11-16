@@ -199,8 +199,12 @@ router.post("/verify-payment", optionalAuth, async (req, res) => {
 
       await order.save();
 
+      const populatedOrder = await Order.findById(order._id)
+        .populate("customer", "name email")
+        .populate("items.product", "name images priceINR");
+
       // Dispatch automated order confirmation emails (Client & Admin)
-      sendOrderPlacedNotifications(order).catch((err) =>
+      sendOrderPlacedNotifications(populatedOrder || order).catch((err) =>
         console.warn("Async order email notification warning:", err.message)
       );
 
@@ -283,11 +287,6 @@ router.post("/cod-order", authMiddleware, async (req, res) => {
 
     await order.save();
 
-    // Dispatch automated order confirmation emails (Client & Admin)
-    sendOrderPlacedNotifications(order).catch((err) =>
-      console.warn("Async COD order email notification warning:", err.message)
-    );
-
     // Update user clan points & orders list
     if (user) {
       if (Number(pointsRedeemed) > 0) {
@@ -303,6 +302,11 @@ router.post("/cod-order", authMiddleware, async (req, res) => {
     const populatedOrder = await Order.findById(order._id)
       .populate("customer", "name email")
       .populate("items.product", "name images priceINR");
+
+    // Dispatch automated order confirmation emails (Client & Admin)
+    sendOrderPlacedNotifications(populatedOrder || order).catch((err) =>
+      console.warn("Async COD order email notification warning:", err.message)
+    );
 
     res.status(201).json({
       success: true,

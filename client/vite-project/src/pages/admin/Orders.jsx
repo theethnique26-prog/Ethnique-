@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import orderApi from "../../services/orderApi";
 import { API_BASE, getShareableUrl } from "../../services/apiConfig";
-import { Truck, Printer, ExternalLink, ShieldCheck, Loader2, MessageCircle, CheckCircle2, Clock, Sparkles, MessageSquare, Send, FileText, ScanLine, Barcode, XCircle } from "lucide-react";
+import { Truck, Printer, ExternalLink, ShieldCheck, Loader2, MessageCircle, CheckCircle2, Clock, Sparkles, MessageSquare, Send, FileText, ScanLine, Barcode, XCircle, Mail } from "lucide-react";
 import { generateOrderWhatsAppMessage, getWhatsAppUrl } from "../../utils/whatsappTemplates";
 
 function Orders() {
@@ -13,12 +13,15 @@ function Orders() {
   const [selectedOrder, setSelectedOrder] = useState(null);
 const [loadingOrder, setLoadingOrder] = useState(false); 
 const [shippingLoading, setShippingLoading] = useState(false);
+const [resendingEmail, setResendingEmail] = useState(false);
 
 const ORDER_STATUSES = [
   "Pending",
   "Confirmed",
   "Packed",
   "Shipped",
+  "In Transit",
+  "Out for Delivery",
   "Delivered",
   "Cancelled",
 ];
@@ -84,9 +87,30 @@ const handleStatusChange = async (orderId, status) => {
     const data = await orderApi.getOrder(orderId);
     setSelectedOrder(data.order);
 
+    const clientEmail = data.order?.customer?.email || data.order?.shippingAddress?.email;
+    const msg = clientEmail
+      ? `Order status updated to "${status}"!\nAutomated notification emails dispatched to:\n• Client: ${clientEmail}\n• Store Admin: theethnique26@gmail.com`
+      : `Order status updated to "${status}"!\nAutomated notification email dispatched to Store Admin (theethnique26@gmail.com).`;
+    alert(msg);
+
   } catch (err) {
     console.log(err);
     alert("Failed to update order status");
+  }
+};
+
+const handleResendEmail = async (orderId) => {
+  setResendingEmail(true);
+  try {
+    const res = await orderApi.resendStatusEmail(orderId);
+    if (res.success) {
+      alert("Email notifications successfully resent to both Client and Store Admin!");
+    }
+  } catch (err) {
+    console.error(err);
+    alert(err.message || "Failed to resend email notification");
+  } finally {
+    setResendingEmail(false);
   }
 };
 
@@ -223,12 +247,37 @@ const handleDelete = async (id) => {
                 </td>
 
                 <td className="p-4">
-                  <div className="font-medium">{order.orderStatus}</div>
-                  {order.waybill && (
-                    <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-semibold flex items-center gap-1 mt-0.5">
-                      <Truck size={10} /> {order.waybill}
-                    </div>
-                  )}
+                  <div className="flex flex-col gap-1 items-start">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                        order.orderStatus === "Delivered"
+                          ? "bg-green-100 text-green-800 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800"
+                          : order.orderStatus === "Shipped"
+                          ? "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+                          : order.orderStatus === "In Transit"
+                          ? "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                          : order.orderStatus === "Out for Delivery"
+                          ? "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
+                          : order.orderStatus === "Packed"
+                          ? "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                          : order.orderStatus === "Confirmed"
+                          ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                          : order.orderStatus === "Cancelled"
+                          ? "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
+                          : "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                      }`}
+                    >
+                      {order.orderStatus}
+                    </span>
+                    {order.waybill && (
+                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-semibold flex items-center gap-1">
+                        <Truck size={10} /> {order.waybill}
+                      </div>
+                    )}
+                    <span className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-1 font-medium" title="Automated email notifications active for client & admin">
+                      <Mail size={10} className="text-[#6D1830] dark:text-[#E5C583]" /> Email active
+                    </span>
+                  </div>
                 </td>
 
                 <td className="p-4">
@@ -588,6 +637,52 @@ const handleDelete = async (id) => {
                 </div>
               )}
 
+            </div>
+
+            {/* Live Automated Email Notification Hub */}
+            <div className="mt-5 p-4 rounded-2xl bg-[#6D1830]/5 dark:bg-[#1f1524] border border-[#6D1830]/20 dark:border-[#3d2746]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg bg-[#6D1830] text-white flex items-center justify-center">
+                      <Mail size={13} />
+                    </div>
+                    <span className="text-xs uppercase tracking-wider font-bold text-[#6D1830] dark:text-[#E5C583]">
+                      Email Notification Updates
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                      Auto-Triggers Live
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                    Order confirmation &amp; every milestone status change are dispatched automatically via email to:
+                  </p>
+                  <ul className="text-xs text-gray-700 dark:text-gray-300 space-y-0.5 list-disc list-inside">
+                    <li>
+                      <strong>Client:</strong> {selectedOrder.customer?.email || selectedOrder.shippingAddress?.email || <span className="text-amber-600 dark:text-amber-400 italic">No customer email provided</span>}
+                    </li>
+                    <li>
+                      <strong>Store Admin:</strong> theethnique26@gmail.com
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <button
+                    onClick={() => handleResendEmail(selectedOrder._id)}
+                    disabled={resendingEmail}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-[#120B15] hover:bg-gray-50 dark:hover:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200 text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50"
+                    title="Resend latest status update email to both Client and Admin"
+                  >
+                    {resendingEmail ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Mail size={13} className="text-[#6D1830] dark:text-[#E5C583]" />
+                    )}
+                    <span>{resendingEmail ? "Sending..." : "Resend Status Email"}</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Delhivery Express Logistics & Shipping Panel */}

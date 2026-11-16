@@ -5,7 +5,11 @@ const Product = require("../models/Product");
 // Public route - no authentication
 router.get("/", async (req, res) => {
   try {
-    const products = await Product.find();
+    // Edge & Browser Cache for blazing speed
+    res.set("Cache-Control", "public, max-age=60, s-maxage=180, stale-while-revalidate=600");
+    const products = await Product.find({ inStock: { $ne: false } })
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.json({
       success: true,
@@ -22,7 +26,8 @@ router.get("/", async (req, res) => {
 // Get one product
 router.get("/:id", async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    res.set("Cache-Control", "public, max-age=60, s-maxage=180, stale-while-revalidate=600");
+    const product = await Product.findById(req.params.id).lean();
 
     res.json({
       success: true,

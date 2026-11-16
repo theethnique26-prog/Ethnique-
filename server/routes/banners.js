@@ -22,10 +22,13 @@ router.get("/", async (req, res) => {
       filter.showOnProductsPage = { $ne: false };
     }
 
-    const banners = await Banner.find(filter).sort({
-      priority: -1,
-      createdAt: -1,
-    });
+    res.set("Cache-Control", "public, max-age=60, s-maxage=180, stale-while-revalidate=600");
+    const banners = await Banner.find(filter)
+      .sort({
+        priority: -1,
+        createdAt: -1,
+      })
+      .lean();
 
     res.json(banners);
   } catch (err) {

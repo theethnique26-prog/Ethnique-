@@ -60,6 +60,14 @@ const orderApi = {
     return handleResponse(response);
   },
 
+  async resendStatusEmail(id) {
+    const response = await fetch(`${BASE_URL}/${id}/resend-email`, {
+      method: "POST",
+      headers: getHeaders(),
+    });
+    return handleResponse(response);
+  },
+
   async deleteOrder(id) {
     const response = await fetch(
       `${BASE_URL}/${id}`,

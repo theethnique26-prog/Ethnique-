@@ -3,6 +3,7 @@ const router = express.Router();
 const Order = require("../models/Order");
 const adminAuth = require("../middleware/Adminauth");
 const delhiveryService = require("../services/delhiveryService");
+const { sendOrderStatusUpdateNotification } = require("../utils/emailService");
 
 // =====================================
 // 1. PINCODE SERVICEABILITY CHECK
@@ -65,6 +66,18 @@ router.post("/ship/:orderId", adminAuth, async (req, res) => {
       ];
 
       await order.save();
+
+      const populatedOrder = await Order.findById(order._id)
+        .populate("customer", "name email")
+        .populate("items.product");
+
+      // Dispatch automated dispatched status email to Client and Admin with Delhivery AWB
+      sendOrderStatusUpdateNotification(
+        populatedOrder,
+        "Packed",
+        "Shipped",
+        `Manifested with Delhivery Surface Express. AWB: ${manifestResult.waybill}`
+      ).catch((err) => console.warn("Delhivery ship email notification warning:", err.message));
 
       return res.json({
         success: true,

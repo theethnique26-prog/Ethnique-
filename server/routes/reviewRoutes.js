@@ -68,8 +68,9 @@ ensureReviewsSeeded();
 // =====================================
 router.get("/", async (req, res) => {
   try {
+    res.set("Cache-Control", "public, max-age=60, s-maxage=180, stale-while-revalidate=600");
     await ensureReviewsSeeded();
-    const reviews = await Review.find({ isActive: true }).sort({ createdAt: -1 });
+    const reviews = await Review.find({ isActive: true }).sort({ createdAt: -1 }).lean();
     res.json({
       success: true,
       reviews,

@@ -97,10 +97,24 @@ const { apiLimiter } = require("./middleware/rateLimiter");
 
 app.set("trust proxy", 1);
 
+// Fast Health Check & Render Pre-warming endpoints (< 1ms, zero DB load)
+app.get(["/health", "/api/health", "/ping", "/api/ping"], (req, res) => {
+  res.set("Cache-Control", "no-cache");
+  return res.status(200).json({
+    status: "ok",
+    message: "Ethnique API is alive and blazing fast 🚀",
+    uptime: Math.floor(process.uptime()),
+    timestamp: Date.now(),
+  });
+});
+
 // Normalize URLs: if request was made without /api (e.g. /products), rewrite to /api/products
 app.use((req, res, next) => {
   if (
     !req.url.startsWith("/api") &&
+    req.url !== "/" &&
+    req.url !== "/health" &&
+    req.url !== "/ping" &&
     req.url !== "/test" &&
     req.url !== "/db-status" &&
     !req.url.startsWith("/test") &&
@@ -273,8 +287,10 @@ app.get("/db-status", (req, res) => {
 //     });
 //   }
 // });
+const { startKeepAlive } = require("./services/keepAlive");
 const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  startKeepAlive();
 });

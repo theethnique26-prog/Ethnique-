@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { API_BASE } from "../services/apiConfig.js";
+import { getCachedProducts, saveCachedProducts } from "../services/catalogCache";
 import { WishlistContext } from "../context/Wishlistcontext";
 import { CartContext } from "../context/CartContext";
 import { CountryContext } from "../context/CoutryContext";
@@ -25,8 +26,11 @@ import QuickViewModal from "../components/QuickViewModal";
 import toast from "react-hot-toast";
 
 function AllProducts() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(() => getCachedProducts());
+  const [loading, setLoading] = useState(() => {
+    const cached = getCachedProducts();
+    return !(Array.isArray(cached) && cached.length > 0);
+  });
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("featured");
@@ -65,17 +69,16 @@ function AllProducts() {
 
   const fetchProducts = async () => {
     try {
-      setLoading(true);
       const response = await fetch(`${API_BASE}/products`);
-      const data = await response.json();
-      if (data.success) {
-        setProducts(data.products || []);
-      } else {
-        setProducts([]);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success && Array.isArray(data.products) && data.products.length > 0) {
+          setProducts(data.products);
+          saveCachedProducts(data.products);
+        }
       }
     } catch (error) {
       console.log("Fetch products error:", error);
-      toast.error("Failed to load catalog");
     } finally {
       setLoading(false);
     }

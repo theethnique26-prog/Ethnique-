@@ -7,13 +7,14 @@ const HeritageStory = require("../models/HeritageStory");
 // GET /api/homepage (Public)
 router.get("/", async (req, res) => {
   try {
-    let section = await HomepageSection.findOne();
+    res.set("Cache-Control", "public, max-age=60, s-maxage=180, stale-while-revalidate=600");
+    let section = await HomepageSection.findOne().lean();
     if (!section) {
       section = await HomepageSection.create({});
     }
 
     // If heritage story exists separately, ensure it's synced
-    const story = await HeritageStory.findOne();
+    const story = await HeritageStory.findOne().lean();
     if (story) {
       if (!section.heritageTitle) section.heritageTitle = story.title;
       if (!section.heritageSubtitle) section.heritageSubtitle = story.subtitle;

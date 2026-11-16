@@ -6,6 +6,7 @@ const adminAuth = require("../middleware/Adminauth");
 const authMiddleware = require("../middleware/authMiddleware");
 const {
   sendOrderPlacedNotifications,
+  sendOrderStatusUpdateNotification,
   sendOrderCancelledNotification,
 } = require("../utils/emailService");
 
@@ -38,7 +39,7 @@ router.get("/", adminAuth, async (req, res) => {
       ).length,
 
       shipped: orders.filter(
-        (o) => o.orderStatus === "Shipped"
+        (o) => ["Shipped", "In Transit", "Out for Delivery"].includes(o.orderStatus)
       ).length,
 
       delivered: orders.filter(
@@ -175,6 +176,8 @@ router.put("/:id/status", adminAuth, async (req, res) => {
   try {
     const { orderStatus, cancellationReason } = req.body;
 
+    const existingOrder = await Order.findById(req.params.id);
+    const previousStatus = existingOrder ? existingOrder.orderStatus : "Pending";
     const updateFields = { orderStatus };
     if (orderStatus === "Cancelled") {
       updateFields.cancellationReason =
@@ -198,20 +201,67 @@ router.put("/:id/status", adminAuth, async (req, res) => {
       });
     }
 
-    // If order was cancelled, dispatch automated cancellation email to customer
-    if (orderStatus === "Cancelled") {
-      sendOrderCancelledNotification(order, updateFields.cancellationReason).catch(
-        (err) => console.warn("Async cancellation email warning:", err.message)
+    // Dispatch automated status update emails to BOTH Admin and Client
+    let emailResult = null;
+    try {
+      emailResult = await sendOrderStatusUpdateNotification(
+        order,
+        previousStatus,
+        orderStatus,
+        updateFields.cancellationReason
       );
+    } catch (emailErr) {
+      console.warn("Async status update email warning:", emailErr.message);
     }
 
     res.json({
       success: true,
+      message: `Order status updated to ${orderStatus}. Notifications dispatched to Client & Admin.`,
       order,
+      emailResult,
     });
   } catch (error) {
     console.log(error);
 
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+});
+
+// =====================================
+// RESEND ORDER STATUS EMAIL (ADMIN)
+// =====================================
+router.post("/:id/resend-email", adminAuth, async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id)
+      .populate("customer", "name email")
+      .populate("items.product");
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
+    const emailResult = await sendOrderStatusUpdateNotification(
+      order,
+      order.orderStatus,
+      order.orderStatus,
+      order.cancellationReason || "Status update email resent by administrator",
+      true // forceSend
+    );
+
+    res.json({
+      success: true,
+      message: `Status notification email for "${order.orderStatus}" dispatched to Client & Admin!`,
+      emailResult,
+      order,
+    });
+  } catch (error) {
+    console.error("Resend email error:", error);
     res.status(500).json({
       success: false,
       message: error.message,
@@ -330,6 +380,8 @@ router.post("/:id/customer-action", async (req, res) => {
         order.orderStatus = "Confirmed";
       }
       await order.save();
+      const populatedOrder = await Order.findById(order._id).populate("customer", "name email").populate("items.product");
+      sendOrderStatusUpdateNotification(populatedOrder, "Pending", "Confirmed").catch((e) => console.warn(e.message));
 
       return res.status(200).json({
         success: true,

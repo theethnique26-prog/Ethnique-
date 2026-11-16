@@ -120,6 +120,8 @@ const orderSchema = new mongoose.Schema(
         "Confirmed",
         "Packed",
         "Shipped",
+        "In Transit",
+        "Out for Delivery",
         "Delivered",
         "Cancelled",
       ],

@@ -33,7 +33,7 @@ router.get("/", adminAuth, async (req, res) => {
     ).length;
 
     const shipped = orders.filter(
-      (order) => order.orderStatus === "Shipped"
+      (order) => ["Shipped", "In Transit", "Out for Delivery"].includes(order.orderStatus)
     ).length;
 
     const delivered = orders.filter(

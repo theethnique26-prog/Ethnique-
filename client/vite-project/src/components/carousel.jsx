@@ -3,6 +3,7 @@ import "./carousel.css";
 import { Link, useNavigate } from "react-router-dom";
 import { Sparkles, ArrowRight, Play, Award, CheckCircle2 } from "lucide-react";
 import { API_BASE } from "../services/apiConfig";
+import { getCachedHomepage, saveCachedHomepage } from "../services/catalogCache";
 
 import img1 from "../assets/model1.png";
 import img2 from "../assets/model2.png";
@@ -16,7 +17,7 @@ const Carousel = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedDrape, setSelectedDrape] = useState("all");
   const [activeMobileCard, setActiveMobileCard] = useState(1);
-  const [homepageData, setHomepageData] = useState(null);
+  const [homepageData, setHomepageData] = useState(() => getCachedHomepage());
 
   useEffect(() => {
     const fetchHomepage = async () => {
@@ -25,6 +26,7 @@ const Carousel = () => {
         if (res.ok) {
           const data = await res.json();
           setHomepageData(data);
+          saveCachedHomepage(data);
         }
       } catch (err) {
         console.log("Homepage fetch error fallback:", err);
