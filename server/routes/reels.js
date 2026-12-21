@@ -2,34 +2,33 @@ const express = require("express");
 const router = express.Router();
 
 const Reel = require("../models/Reels.js");
+const adminAuth = require("../middleware/Adminauth");
+const {
+  isValidObjectId,
+  isSafeUrl,
+  safeErrorMessage,
+  cleanString,
+} = require("../utils/security");
 
-// =====================================
-// GET ACTIVE REELS
-// =====================================
+// GET ACTIVE REELS (Public)
 router.get("/", async (req, res) => {
   try {
-    const reels = await Reel.find({ active: { $ne: false } })
-      .sort({ createdAt: -1 });
-
+    const reels = await Reel.find({ active: { $ne: false } }).sort({ createdAt: -1 });
     res.status(200).json({
       success: true,
       reels,
     });
   } catch (error) {
     console.error("GET REELS ERROR:", error);
-
     res.status(500).json({
       success: false,
-      message: "Failed to fetch reels",
-      error: error.message,
+      message: safeErrorMessage(error, "Failed to fetch reels"),
     });
   }
 });
 
-// =====================================
-// CREATE SINGLE REEL
-// =====================================
-router.post("/", async (req, res) => {
+// CREATE SINGLE REEL (Admin only)
+router.post("/", adminAuth, async (req, res) => {
   try {
     const {
       title,
@@ -41,7 +40,7 @@ router.post("/", async (req, res) => {
       sareeName,
       sareePrice,
       sareeImage,
-    } = req.body;
+    } = req.body || {};
 
     if (!title || !videoUrl || !thumbnail) {
       return res.status(400).json({
@@ -50,16 +49,31 @@ router.post("/", async (req, res) => {
       });
     }
 
+    if (
+      !isSafeUrl(String(videoUrl), { allowRelative: false }) ||
+      !isSafeUrl(String(thumbnail), { allowRelative: false })
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Video URL and thumbnail must be valid http/https URLs",
+      });
+    }
+
+    const safeSareeImage =
+      sareeImage && isSafeUrl(String(sareeImage), { allowRelative: false })
+        ? String(sareeImage).trim()
+        : "";
+
     const reel = await Reel.create({
-      title: title.trim(),
-      videoUrl: videoUrl.trim(),
-      thumbnail: thumbnail.trim(),
-      category: category || "Drape & Styling",
-      description: description || "",
-      duration: duration || "0:45",
-      sareeName: sareeName || "",
-      sareePrice: Number(sareePrice) || 0,
-      sareeImage: sareeImage || "",
+      title: cleanString(String(title), 180),
+      videoUrl: String(videoUrl).trim(),
+      thumbnail: String(thumbnail).trim(),
+      category: cleanString(String(category || "Drape & Styling"), 80),
+      description: cleanString(String(description || ""), 1000),
+      duration: cleanString(String(duration || "0:45"), 20),
+      sareeName: cleanString(String(sareeName || ""), 150),
+      sareePrice: Math.max(0, Number(sareePrice) || 0),
+      sareeImage: safeSareeImage,
       active: true,
     });
 
@@ -68,24 +82,19 @@ router.post("/", async (req, res) => {
       message: "Reel created successfully",
       reel,
     });
-
   } catch (error) {
     console.error("CREATE REEL ERROR:", error);
-
     res.status(500).json({
       success: false,
-      message: "Failed to create reel",
-      error: error.message,
+      message: safeErrorMessage(error, "Failed to create reel"),
     });
   }
 });
 
-// =====================================
-// BULK IMPORT REELS FROM EXCEL
-// =====================================
-router.post("/bulk", async (req, res) => {
+// BULK IMPORT REELS FROM EXCEL (Admin only)
+router.post("/bulk", adminAuth, async (req, res) => {
   try {
-    const { reels } = req.body;
+    const { reels } = req.body || {};
 
     if (!Array.isArray(reels) || reels.length === 0) {
       return res.status(400).json({
@@ -94,44 +103,52 @@ router.post("/bulk", async (req, res) => {
       });
     }
 
+    if (reels.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: "Maximum 500 reels can be imported per batch.",
+      });
+    }
+
     const processedReels = [];
 
     for (let i = 0; i < reels.length; i++) {
-      const item = reels[i];
-      const title = String(item.title || "").trim();
+      const item = reels[i] || {};
+      const title = cleanString(String(item.title || ""), 180);
       const videoUrl = String(item.videoUrl || item.video || "").trim();
       let thumbnail = String(item.thumbnail || item.image || "").trim();
 
-      // Skip completely empty rows
-      if (!title && !videoUrl) continue;
+      if (!title || !videoUrl) continue;
+      if (!isSafeUrl(videoUrl, { allowRelative: false })) continue;
 
-      if (!title || !videoUrl) {
-        continue;
-      }
-
-      // Auto-generate Cloudinary start offset thumbnail if thumbnail is missing
       if (!thumbnail && videoUrl.includes("cloudinary.com")) {
         thumbnail = videoUrl
           .replace(/\.[a-zA-Z0-9]+$/, ".jpg")
           .replace("/video/upload/", "/video/upload/so_1/");
       }
 
-      if (!thumbnail) {
-        thumbnail = "https://res.cloudinary.com/djs5fhvwd/image/upload/v1783224920/poroduct10.1_rnqfuz.png";
+      if (!thumbnail || !isSafeUrl(thumbnail, { allowRelative: false })) {
+        thumbnail =
+          "https://res.cloudinary.com/djs5fhvwd/image/upload/v1783224920/poroduct10.1_rnqfuz.png";
       }
+
+      const safeSareeImage =
+        item.sareeImage && isSafeUrl(String(item.sareeImage), { allowRelative: false })
+          ? String(item.sareeImage).trim()
+          : "";
 
       processedReels.push({
         title,
         videoUrl,
         thumbnail,
-        category: item.category || "Drape & Styling",
-        description: item.description || "",
-        duration: item.duration || "0:45",
-        views: item.views || `${(20 + (i % 15) * 2.5).toFixed(1)}K`,
-        likes: Number(item.likes) || (850 + (i % 20) * 65),
-        sareeName: item.sareeName || "",
-        sareePrice: Number(item.sareePrice) || 0,
-        sareeImage: item.sareeImage || "",
+        category: cleanString(String(item.category || "Drape & Styling"), 80),
+        description: cleanString(String(item.description || ""), 1000),
+        duration: cleanString(String(item.duration || "0:45"), 20),
+        views: cleanString(String(item.views || `${(20 + (i % 15) * 2.5).toFixed(1)}K`), 20),
+        likes: Math.max(0, Number(item.likes) || 850 + (i % 20) * 65),
+        sareeName: cleanString(String(item.sareeName || ""), 150),
+        sareePrice: Math.max(0, Number(item.sareePrice) || 0),
+        sareeImage: safeSareeImage,
         active: item.active !== false,
       });
     }
@@ -139,7 +156,7 @@ router.post("/bulk", async (req, res) => {
     if (processedReels.length === 0) {
       return res.status(400).json({
         success: false,
-        message: "No valid reels found. Each row must contain at least a Title and Video URL.",
+        message: "No valid reels found. Each row must contain at least a Title and valid Video URL.",
       });
     }
 
@@ -178,19 +195,22 @@ router.post("/bulk", async (req, res) => {
     console.error("BULK IMPORT REELS ERROR:", error);
     res.status(500).json({
       success: false,
-      message: "Failed to bulk import reels",
-      error: error.message,
+      message: safeErrorMessage(error, "Failed to bulk import reels"),
     });
   }
 });
 
-// =====================================
-// DELETE REEL
-// =====================================
-router.delete("/:id", async (req, res) => {
+// DELETE REEL (Admin only)
+router.delete("/:id", adminAuth, async (req, res) => {
   try {
-    const reel = await Reel.findByIdAndDelete(req.params.id);
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid reel ID",
+      });
+    }
 
+    const reel = await Reel.findByIdAndDelete(req.params.id);
     if (!reel) {
       return res.status(404).json({
         success: false,
@@ -204,11 +224,9 @@ router.delete("/:id", async (req, res) => {
     });
   } catch (error) {
     console.error("DELETE REEL ERROR:", error);
-
     res.status(500).json({
       success: false,
-      message: "Failed to delete reel",
-      error: error.message,
+      message: safeErrorMessage(error, "Failed to delete reel"),
     });
   }
 });

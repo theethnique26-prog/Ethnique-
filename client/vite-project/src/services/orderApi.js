@@ -60,6 +60,33 @@ const orderApi = {
     return handleResponse(response);
   },
 
+  async updateCourierDetails(id, courierData) {
+    const response = await fetch(`${BASE_URL}/${id}/courier`, {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify(courierData),
+    });
+    return handleResponse(response);
+  },
+
+  async updateClientApproval(id, customerConfirmation, reason = "") {
+    const response = await fetch(`${BASE_URL}/${id}/approval`, {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify({ customerConfirmation, reason }),
+    });
+    return handleResponse(response);
+  },
+
+  async submitCustomerAction(id, action, reason = "") {
+    const response = await fetch(`${BASE_URL}/${id}/customer-action`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ action, reason }),
+    });
+    return handleResponse(response);
+  },
+
   async resendStatusEmail(id) {
     const response = await fetch(`${BASE_URL}/${id}/resend-email`, {
       method: "POST",

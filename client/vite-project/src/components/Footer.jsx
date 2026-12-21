@@ -4,21 +4,23 @@ import {
   FaFacebookF,
   FaPinterestP,
   FaYoutube,
+  FaWhatsapp,
+  FaTwitter,
+  FaLinkedinIn,
 } from "react-icons/fa";
 import {
   Truck,
   ShieldCheck,
-  RotateCcw,
   Award,
   Sparkles,
-  ArrowRight,
-  Mail,
-  Heart,
+  Globe,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import toast from "react-hot-toast";
-import { SITE_CONFIG } from "../services/siteConfig";
 import { API_BASE } from "../services/apiConfig";
+import {
+  DEFAULT_FOOTER_SETTINGS,
+  mergeFooterSettings,
+} from "../utils/footerDefaults";
 
 const defaultTimeline = [
   { year: "1964", title: "The Cycle Journey", description: "It started on cycle selling bedsheets and sarees from village to village." },
@@ -31,12 +33,25 @@ const defaultTimeline = [
   { year: "2026", title: "Ethnique Online", description: "Taking Jayant Saree Center's treasured collections digital across India." },
 ];
 
+const SOCIAL_ICON_META = {
+  facebook: { Icon: FaFacebookF, hoverClass: "hover:text-[#1877F2] dark:hover:text-[#1877F2]" },
+  pinterest: { Icon: FaPinterestP, hoverClass: "hover:text-[#BD081C] dark:hover:text-[#BD081C]" },
+  instagram: { Icon: FaInstagram, hoverClass: "hover:text-[#E4405F] dark:hover:text-[#E4405F]" },
+  youtube: { Icon: FaYoutube, hoverClass: "hover:text-[#CD201F] dark:hover:text-[#CD201F]" },
+  whatsapp: { Icon: FaWhatsapp, hoverClass: "hover:text-[#25D366] dark:hover:text-[#25D366]" },
+  twitter: { Icon: FaTwitter, hoverClass: "hover:text-[#1DA1F2] dark:hover:text-[#1DA1F2]" },
+  linkedin: { Icon: FaLinkedinIn, hoverClass: "hover:text-[#0A66C2] dark:hover:text-[#0A66C2]" },
+  link: { Icon: Globe, hoverClass: "hover:text-[#6D1830] dark:hover:text-[#E5C583]" },
+};
+
+const isExternalUrl = (url = "") => /^https?:\/\//i.test(url.trim());
+
 const Footer = () => {
-  const [newsletterEmail, setNewsletterEmail] = useState("");
   const [timeline, setTimeline] = useState(defaultTimeline);
+  const [footerSettings, setFooterSettings] = useState(DEFAULT_FOOTER_SETTINGS);
 
   useEffect(() => {
-    const fetchTimeline = async () => {
+    const fetchFooterData = async () => {
       try {
         const res = await fetch(`${API_BASE}/homepage`);
         if (res.ok) {
@@ -44,26 +59,46 @@ const Footer = () => {
           if (Array.isArray(data?.journeyTimeline) && data.journeyTimeline.length > 0) {
             setTimeline(data.journeyTimeline);
           }
+          if (data?.footerSettings) {
+            setFooterSettings(mergeFooterSettings(data.footerSettings));
+          }
         }
-      } catch (err) {
-        // Fallback to default timeline
+      } catch {
+        // Fallback to defaults
       }
     };
-    fetchTimeline();
+    fetchFooterData();
   }, []);
 
   const handleFooterNav = () => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   };
 
-  const handleNewsletterSubmit = (e) => {
-    e.preventDefault();
-    if (!newsletterEmail || !newsletterEmail.includes("@")) {
-      toast.error("Please enter a valid email address");
-      return;
+  const renderFooterLink = (link, idx, className) => {
+    const url = (link.url || "/").trim();
+    if (isExternalUrl(url)) {
+      return (
+        <a
+          key={`${link.label}-${idx}`}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={className}
+        >
+          {link.label}
+        </a>
+      );
     }
-    toast.success("Welcome to the Ethnique Connoisseur Circle!");
-    setNewsletterEmail("");
+    return (
+      <Link
+        key={`${link.label}-${idx}`}
+        to={url}
+        onClick={handleFooterNav}
+        className={className}
+      >
+        {link.label}
+      </Link>
+    );
   };
 
   return (
@@ -83,11 +118,10 @@ const Footer = () => {
             </h2>
 
             <p className="mt-3 text-sm sm:text-base text-gray-600 dark:text-gray-400 font-light max-w-lg mx-auto">
-              The journey of Jayant Saree Center bringing curated ethnic wear & designer sarees to your wardrobe.
+              The journey of Jayant Saree Center bringing curated ethnic wear &amp; designer sarees to your wardrobe.
             </p>
           </div>
 
-          {/* Dynamic Timeline Grid */}
           <div className="relative">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10 relative">
               {timeline.map((step, idx) => (
@@ -165,7 +199,7 @@ const Footer = () => {
                   Secure Checkout
                 </h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 font-light">
-                  Razorpay & COD Protected
+                  Razorpay &amp; COD Protected
                 </p>
               </div>
             </div>
@@ -173,7 +207,7 @@ const Footer = () => {
         </div>
       </section>
 
-      {/* --- Section 3: Main Navigation & Atelier Links --- */}
+      {/* --- Section 3: Main Navigation & Atelier Links (Editable in Admin > Footer Links) --- */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 lg:gap-8">
           {/* Brand Column */}
@@ -188,93 +222,92 @@ const Footer = () => {
             </div>
 
             <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm leading-relaxed font-light">
-              Crafting sacred bridal heirlooms, traditional Banarasi treasures, and breathable everyday handlooms since 1964.
+              {footerSettings.brandDescription}
             </p>
 
-            <div className="flex gap-4 mt-6 text-gray-600 dark:text-gray-400">
-              <a
-                href="https://www.facebook.com/ethniquebyjayant"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Follow Ethnique on Facebook"
-                title="Facebook"
-                className="p-2.5 rounded-full bg-white dark:bg-[#1A141F] border border-[#E8E2DC] dark:border-[#2C2132] hover:text-[#1877F2] dark:hover:text-[#1877F2] hover:scale-110 transition shadow-xs"
-              >
-                <FaFacebookF size={16} />
-              </a>
-              <a
-                href="https://www.pinterest.com/ethniquebyjayant"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Discover Ethnique Sarees on Pinterest"
-                title="Pinterest"
-                className="p-2.5 rounded-full bg-white dark:bg-[#1A141F] border border-[#E8E2DC] dark:border-[#2C2132] hover:text-[#BD081C] dark:hover:text-[#BD081C] hover:scale-110 transition shadow-xs"
-              >
-                <FaPinterestP size={16} />
-              </a>
-              <a
-                href="https://www.instagram.com/ethniquebyjayant"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Follow Ethnique on Instagram"
-                title="Instagram"
-                className="p-2.5 rounded-full bg-white dark:bg-[#1A141F] border border-[#E8E2DC] dark:border-[#2C2132] hover:text-[#E4405F] dark:hover:text-[#E4405F] hover:scale-110 transition shadow-xs"
-              >
-                <FaInstagram size={16} />
-              </a>
-              <a
-                href="https://www.youtube.com/@ethniquebyjayant"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Watch Ethnique Sarees on YouTube"
-                title="YouTube"
-                className="p-2.5 rounded-full bg-white dark:bg-[#1A141F] border border-[#E8E2DC] dark:border-[#2C2132] hover:text-[#CD201F] dark:hover:text-[#CD201F] hover:scale-110 transition shadow-xs"
-              >
-                <FaYoutube size={16} />
-              </a>
-            </div>
+            {footerSettings.socialLinks.length > 0 && (
+              <div className="flex flex-wrap gap-4 mt-6 text-gray-600 dark:text-gray-400">
+                {footerSettings.socialLinks.map((social, idx) => {
+                  const meta =
+                    SOCIAL_ICON_META[(social.platform || "link").toLowerCase()] ||
+                    SOCIAL_ICON_META.link;
+                  const Icon = meta.Icon;
+                  return (
+                    <a
+                      key={`${social.label}-${idx}`}
+                      href={social.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={social.label}
+                      title={social.label}
+                      className={`p-2.5 rounded-full bg-white dark:bg-[#1A141F] border border-[#E8E2DC] dark:border-[#2C2132] ${meta.hoverClass} hover:scale-110 transition shadow-xs`}
+                    >
+                      <Icon size={16} />
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Shop Links */}
           <div>
             <h3 className="uppercase tracking-[2.5px] text-xs font-bold mb-4 text-[#2B2B2B] dark:text-[#FAF5EF]">
-              Shop Collections
+              {footerSettings.shopHeading}
             </h3>
             <ul className="space-y-2.5 text-xs text-gray-600 dark:text-gray-400">
-              <li><Link to="/products" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">All Collections</Link></li>
-              <li><Link to="/products?cat=cotton" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Pure Cotton Sarees</Link></li>
-              <li><Link to="/products?cat=art" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Art Sarees</Link></li>
-              <li><Link to="/products?cat=silk" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Designer Silk Edit</Link></li>
-              <li><Link to="/products?cat=maheshwari" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Maheshwari Drapes</Link></li>
-              <li><Link to="/reels" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Video Lookbook</Link></li>
+              {footerSettings.shopLinks.map((link, idx) => (
+                <li key={`${link.label}-${idx}`}>
+                  {renderFooterLink(
+                    link,
+                    idx,
+                    "hover:text-[#6D1830] dark:hover:text-[#E5C583] transition"
+                  )}
+                </li>
+              ))}
             </ul>
           </div>
 
           {/* Customer Care */}
           <div>
             <h3 className="uppercase tracking-[2.5px] text-xs font-bold mb-4 text-[#2B2B2B] dark:text-[#FAF5EF]">
-              Customer Care
+              {footerSettings.careHeading}
             </h3>
             <ul className="space-y-2.5 text-xs text-gray-600 dark:text-gray-400">
-              <li><Link to="/about" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Heritage Story</Link></li>
-              <li><Link to="/contact" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Contact & Concierge</Link></li>
-              <li><Link to="/shipping" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Insured Shipping & Store Policy</Link></li>
-              <li><Link to="/loyalty" onClick={handleFooterNav} className="hover:text-[#6D1830] dark:hover:text-[#E5C583] transition">Privilege Rewards Club</Link></li>
+              {footerSettings.careLinks.map((link, idx) => (
+                <li key={`${link.label}-${idx}`}>
+                  {renderFooterLink(
+                    link,
+                    idx,
+                    "hover:text-[#6D1830] dark:hover:text-[#E5C583] transition"
+                  )}
+                </li>
+              ))}
             </ul>
           </div>
 
           {/* Atelier Contact Info */}
           <div>
             <h3 className="uppercase tracking-[2.5px] text-xs font-bold mb-4 text-[#2B2B2B] dark:text-[#FAF5EF]">
-              Atelier
+              {footerSettings.atelierHeading}
             </h3>
             <div className="space-y-2 text-xs text-gray-600 dark:text-gray-400 leading-relaxed font-light">
-              <p className="font-semibold text-gray-800 dark:text-gray-200">Boutique Inquiries</p>
-              <a href={`mailto:${SITE_CONFIG.supportEmail}`} className="hover:underline block text-[#6D1830] dark:text-[#E5C583]">
-                {SITE_CONFIG.supportEmail}
+              <p className="font-semibold text-gray-800 dark:text-gray-200">
+                {footerSettings.atelierSubheading}
+              </p>
+              <a
+                href={`mailto:${footerSettings.supportEmail}`}
+                className="hover:underline block text-[#6D1830] dark:text-[#E5C583]"
+              >
+                {footerSettings.supportEmail}
               </a>
-              <a href={SITE_CONFIG.whatsappUrl} target="_blank" rel="noreferrer" className="hover:underline block text-[#6D1830] dark:text-[#E5C583] font-medium">
-                {SITE_CONFIG.phone} (WhatsApp Concierge)
+              <a
+                href={footerSettings.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:underline block text-[#6D1830] dark:text-[#E5C583] font-medium"
+              >
+                {footerSettings.phoneDisplay}
               </a>
             </div>
           </div>
@@ -285,12 +318,13 @@ const Footer = () => {
       <div className="border-t border-[#E8E2DC] dark:border-[#261D2B] py-6 px-4 text-center text-xs text-gray-500 dark:text-gray-400 font-light">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <p>© {new Date().getFullYear()} Ethnique By Jayant. All Rights Reserved.</p>
-          <div className="flex items-center gap-4 text-xs">
-            <Link to="/shipping" onClick={handleFooterNav} className="hover:underline">Shipping</Link>
-            <span>&bull;</span>
-            <Link to="/returns" onClick={handleFooterNav} className="hover:underline">Returns</Link>
-            <span>&bull;</span>
-            <Link to="/contact" onClick={handleFooterNav} className="hover:underline">Privacy & Terms</Link>
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
+            {footerSettings.bottomLinks.map((link, idx) => (
+              <React.Fragment key={`${link.label}-${idx}`}>
+                {idx > 0 && <span>&bull;</span>}
+                {renderFooterLink(link, idx, "hover:underline")}
+              </React.Fragment>
+            ))}
           </div>
         </div>
       </div>

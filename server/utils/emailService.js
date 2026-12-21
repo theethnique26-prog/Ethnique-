@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const { escapeHtml, isSafeUrl } = require("./security");
 
 /**
  * Parses date ("YYYY-MM-DD") and timeSlot ("11:00 AM" / "01:30 PM") in IST (UTC+5:30)
@@ -187,8 +188,8 @@ const resolveOrderData = async (order) => {
   const orderShortId =
     order.orderId ||
     (order._id
-      ? `ETH-${new Date(order.createdAt || Date.now()).getFullYear()}-${order._id.toString().slice(-4).toUpperCase()}`
-      : `ETH-${Date.now().toString().slice(-4)}`);
+      ? `ETH-SAR-${order._id.toString().slice(-4).toUpperCase()}`
+      : `ETH-SAR-${Date.now().toString().slice(-4)}`);
 
   const clientUrl = (process.env.CLIENT_URL || "https://www.theethnique.com").replace(/\/+$/, "");
   const adminEmail = process.env.ADMIN_EMAIL || "theethnique26@gmail.com";
@@ -211,7 +212,7 @@ const resolveOrderData = async (order) => {
     shippingProvider: order.shippingProvider || "Delhivery",
     items: order.items || [],
     shippingAddress: order.shippingAddress || {},
-    invoiceNo: order.invoiceNo || "ETH-INV-0001",
+    invoiceNo: order.invoiceNo || `ETH-INV-SAR-${order._id ? order._id.toString().slice(-4).toUpperCase() : "0001"}`,
     cancellationReason: order.cancellationReason || "",
     notes: order.notes || "",
   };
@@ -233,16 +234,16 @@ const buildItemsHtml = (items) => {
           <table style="width: 100%; border-collapse: collapse;">
             <tr>
               ${
-                item.image
+                item.image && isSafeUrl(item.image, { allowRelative: false })
                   ? `<td style="width: 58px; vertical-align: top; padding-right: 12px;">
-                      <img src="${item.image}" alt="${item.name}" width="54" height="54" style="border-radius: 8px; object-fit: cover; border: 1px solid #D4B483; display: block;" />
+                      <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" width="54" height="54" style="border-radius: 8px; object-fit: cover; border: 1px solid #D4B483; display: block;" />
                     </td>`
                   : ""
               }
               <td style="vertical-align: middle;">
-                <div style="font-weight: bold; color: #2B2523; font-size: 13px; line-height: 1.4;">${item.name}</div>
-                ${item.sku ? `<div style="font-size: 11px; color: #8C2F4D; font-family: monospace; margin-top: 2px;">SKU: ${item.sku}</div>` : ""}
-                <div style="font-size: 12px; color: #666; margin-top: 2px;">Qty: <strong>${item.quantity || 1}</strong> &times; ₹${Number(item.price || 0).toLocaleString("en-IN")}</div>
+                <div style="font-weight: bold; color: #2B2523; font-size: 13px; line-height: 1.4;">${escapeHtml(item.name)}</div>
+                ${item.sku ? `<div style="font-size: 11px; color: #8C2F4D; font-family: monospace; margin-top: 2px;">SKU: ${escapeHtml(item.sku)}</div>` : ""}
+                <div style="font-size: 12px; color: #666; margin-top: 2px;">Qty: <strong>${Number(item.quantity) || 1}</strong> &times; ₹${Number(item.price || 0).toLocaleString("en-IN")}</div>
               </td>
             </tr>
           </table>
@@ -264,11 +265,11 @@ const buildAddressHtml = (addr) => {
     return `<span style="color: #888;">Delivery address provided at checkout</span>`;
   }
   return `
-    <strong>${addr.fullName}</strong><br/>
-    ${addr.addressLine1 || ""}${addr.addressLine2 ? `<br/>${addr.addressLine2}` : ""}<br/>
-    ${addr.city || ""}, ${addr.state || ""} - <strong>${addr.pincode || ""}</strong><br/>
-    ${addr.country ? `${addr.country}<br/>` : ""}
-    ${addr.phone ? `Phone: <strong>+91 ${addr.phone}</strong>` : ""}
+    <strong>${escapeHtml(addr.fullName)}</strong><br/>
+    ${escapeHtml(addr.addressLine1 || "")}${addr.addressLine2 ? `<br/>${escapeHtml(addr.addressLine2)}` : ""}<br/>
+    ${escapeHtml(addr.city || "")}, ${escapeHtml(addr.state || "")} - <strong>${escapeHtml(addr.pincode || "")}</strong><br/>
+    ${addr.country ? `${escapeHtml(addr.country)}<br/>` : ""}
+    ${addr.phone ? `Phone: <strong>+91 ${escapeHtml(addr.phone)}</strong>` : ""}
   `;
 };
 
@@ -489,35 +490,35 @@ const sendAppointmentNotification = async (appointment) => {
             <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
               <tr>
                 <td style="padding: 6px 0; color: #888;">Booking Reference:</td>
-                <td style="padding: 6px 0; font-weight: bold; color: #6D1830; font-family: monospace; font-size: 14px;">${appointment.bookingRef}</td>
+                <td style="padding: 6px 0; font-weight: bold; color: #6D1830; font-family: monospace; font-size: 14px;">${escapeHtml(appointment.bookingRef)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Client Name:</td>
-                <td style="padding: 6px 0; font-weight: bold;">${appointment.clientName}</td>
+                <td style="padding: 6px 0; font-weight: bold;">${escapeHtml(appointment.clientName)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Mobile (WhatsApp):</td>
-                <td style="padding: 6px 0; font-weight: bold;">+91 ${appointment.clientPhone}</td>
+                <td style="padding: 6px 0; font-weight: bold;">+91 ${escapeHtml(appointment.clientPhone)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Email Address:</td>
-                <td style="padding: 6px 0;">${appointment.clientEmail || "Not provided"}</td>
+                <td style="padding: 6px 0;">${escapeHtml(appointment.clientEmail || "Not provided")}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Session Format:</td>
-                <td style="padding: 6px 0; font-weight: bold;">${appointment.sessionType}</td>
+                <td style="padding: 6px 0; font-weight: bold;">${escapeHtml(appointment.sessionType)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Scheduled Date:</td>
-                <td style="padding: 6px 0; font-weight: bold;">${appointment.date}</td>
+                <td style="padding: 6px 0; font-weight: bold;">${escapeHtml(appointment.date)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Time Slot:</td>
-                <td style="padding: 6px 0; font-weight: bold; color: #8C2F4D;">${appointment.timeSlot} (IST)</td>
+                <td style="padding: 6px 0; font-weight: bold; color: #8C2F4D;">${escapeHtml(appointment.timeSlot)} (IST)</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #888;">Focus:</td>
-                <td style="padding: 6px 0;">${appointment.consultationFocus || "Bridal / Trousseau"}</td>
+                <td style="padding: 6px 0;">${escapeHtml(appointment.consultationFocus || "Bridal / Trousseau")}</td>
               </tr>
             </table>
           </div>
@@ -636,18 +637,18 @@ const sendOrderPlacedNotifications = async (order) => {
         </div>
 
         <h2 style="margin: 0 0 16px; color: #6D1830; font-size: 20px;">
-          New Order from ${customerName} (₹${Number(totalAmount).toLocaleString("en-IN")})
+          New Order from ${escapeHtml(customerName)} (₹${Number(totalAmount).toLocaleString("en-IN")})
         </h2>
 
         <div style="background: #FFFFFF; border: 1px solid #E8DFD3; border-radius: 12px; padding: 16px; margin-bottom: 16px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-            <tr><td style="color: #666; padding: 4px 0; width: 140px;">Order ID:</td><td style="font-weight: bold; font-family: monospace; color: #6D1830;">${orderShortId}</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Tax Invoice No:</td><td style="font-weight: bold; font-family: monospace;">${invoiceNo}</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Customer Name:</td><td style="font-weight: bold;">${customerName}</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Contact Phone:</td><td><a href="tel:+91${customerPhone}" style="color: #6D1830; font-weight: bold; text-decoration: none;">+91 ${customerPhone}</a></td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Customer Email:</td><td>${customerEmail || "Not provided"}</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Payment:</td><td><strong style="color: ${paymentStatus === "Paid" ? "#059669" : "#D97706"};">${paymentMethod} &bull; ${paymentStatus}</strong></td></tr>
-            ${notes ? `<tr><td style="color: #666; padding: 4px 0;">Notes / Ref:</td><td style="font-family: monospace; font-size: 11px;">${notes}</td></tr>` : ""}
+            <tr><td style="color: #666; padding: 4px 0; width: 140px;">Order ID:</td><td style="font-weight: bold; font-family: monospace; color: #6D1830;">${escapeHtml(orderShortId)}</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Tax Invoice No:</td><td style="font-weight: bold; font-family: monospace;">${escapeHtml(invoiceNo)}</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Customer Name:</td><td style="font-weight: bold;">${escapeHtml(customerName)}</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Contact Phone:</td><td><a href="tel:+91${encodeURIComponent(String(customerPhone || "").replace(/\D/g, ""))}" style="color: #6D1830; font-weight: bold; text-decoration: none;">+91 ${escapeHtml(customerPhone)}</a></td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Customer Email:</td><td>${escapeHtml(customerEmail || "Not provided")}</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Payment:</td><td><strong style="color: ${paymentStatus === "Paid" ? "#059669" : "#D97706"};">${escapeHtml(paymentMethod)} &bull; ${escapeHtml(paymentStatus)}</strong></td></tr>
+            ${notes ? `<tr><td style="color: #666; padding: 4px 0;">Notes / Ref:</td><td style="font-family: monospace; font-size: 11px;">${escapeHtml(notes)}</td></tr>` : ""}
           </table>
         </div>
 
@@ -693,7 +694,7 @@ const sendOrderPlacedNotifications = async (order) => {
           ✓ Order Placed Successfully #${orderShortId}
         </div>
 
-        <h2 style="margin: 0 0 10px; color: #6D1830; font-size: 20px;">Dear ${customerName},</h2>
+        <h2 style="margin: 0 0 10px; color: #6D1830; font-size: 20px;">Dear ${escapeHtml(customerName)},</h2>
         <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #555;">
           Thank you for trusting Ethnique! We have received your order, and our boutique team at Jayant Saree Center has initiated fabric inspection and packaging.
         </p>
@@ -850,11 +851,11 @@ const sendOrderStatusUpdateNotification = async (
                 🚚 Courier Tracking Information
               </span>
               <div style="font-size: 14px; font-weight: bold; color: #14532D; margin-top: 4px; font-family: monospace;">
-                ${shippingProvider || "Delhivery Surface Express"} &bull; AWB: ${waybill}
+                ${escapeHtml(shippingProvider || "Delhivery Surface Express")} &bull; AWB: ${escapeHtml(waybill)}
               </div>
             </td>
             <td style="text-align: right; vertical-align: middle;">
-              <a href="https://www.delhivery.com/track/package/${waybill}" target="_blank" style="display: inline-block; background: #166534; color: #FFFFFF; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
+              <a href="https://www.delhivery.com/track/package/${encodeURIComponent(waybill)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #166534; color: #FFFFFF; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
                 Track on Delhivery &rarr;
               </a>
             </td>
@@ -873,7 +874,7 @@ const sendOrderStatusUpdateNotification = async (
           Reason for Cancellation:
         </strong>
         <p style="margin: 0; font-size: 14px; color: #7F1D1D; font-weight: 500;">
-          &ldquo;${reasonText}&rdquo;
+          &ldquo;${escapeHtml(reasonText)}&rdquo;
         </p>
         <p style="margin: 8px 0 0; font-size: 12px; color: #991B1B; line-height: 1.4;">
           If payment was already completed online via Razorpay, a full refund of <strong>₹${Number(totalAmount).toLocaleString("en-IN")}</strong> has been initiated to your original payment method (typically reflects in 3-5 business days).
@@ -908,10 +909,10 @@ const sendOrderStatusUpdateNotification = async (
 
         <div style="background: #FFFFFF; border: 1px solid #E8DFD3; border-radius: 12px; padding: 16px; margin-bottom: 16px;">
           <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
-            <tr><td style="color: #666; padding: 4px 0; width: 140px;">Order ID:</td><td style="font-weight: bold; font-family: monospace; color: #6D1830;">${orderShortId}</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Customer:</td><td style="font-weight: bold;">${customerName} (+91 ${customerPhone})</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Email:</td><td>${customerEmail || "N/A"}</td></tr>
-            <tr><td style="color: #666; padding: 4px 0;">Total Amount:</td><td style="font-weight: bold; color: #6D1830;">₹${Number(totalAmount).toLocaleString("en-IN")} (${paymentMethod} - ${paymentStatus})</td></tr>
+            <tr><td style="color: #666; padding: 4px 0; width: 140px;">Order ID:</td><td style="font-weight: bold; font-family: monospace; color: #6D1830;">${escapeHtml(orderShortId)}</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Customer:</td><td style="font-weight: bold;">${escapeHtml(customerName)} (+91 ${escapeHtml(customerPhone)})</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Email:</td><td>${escapeHtml(customerEmail || "N/A")}</td></tr>
+            <tr><td style="color: #666; padding: 4px 0;">Total Amount:</td><td style="font-weight: bold; color: #6D1830;">₹${Number(totalAmount).toLocaleString("en-IN")} (${escapeHtml(paymentMethod)} - ${escapeHtml(paymentStatus)})</td></tr>
             <tr><td style="color: #666; padding: 4px 0;">Updated At:</td><td>${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</td></tr>
           </table>
         </div>
@@ -967,7 +968,7 @@ const sendOrderStatusUpdateNotification = async (
           ${cfg.icon} ${cfg.label} #${orderShortId}
         </div>
 
-        <h2 style="margin: 0 0 6px; color: #6D1830; font-size: 20px;">Dear ${customerName},</h2>
+        <h2 style="margin: 0 0 6px; color: #6D1830; font-size: 20px;">Dear ${escapeHtml(customerName)},</h2>
         <h3 style="margin: 0 0 12px; color: ${cfg.color}; font-size: 16px; font-weight: 600;">
           ${cfg.clientTitle}
         </h3>

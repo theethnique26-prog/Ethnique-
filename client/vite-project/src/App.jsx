@@ -42,6 +42,7 @@ import AdminReels from "../src/pages/admin/AdminReels.jsx";
 import Reports from "./pages/admin/Reports.jsx";
 import AdminCoupons from "./pages/admin/AdminCoupons.jsx";
 import AdminReviews from "./pages/admin/AdminReviews.jsx";
+import AdminFooter from "./pages/admin/AdminFooter.jsx";
 import AnimatedRoyalBackdrop from "./components/AnimatedRoyalBackdrop.jsx";
 import ScrollToTop from "./components/ScrollToTop.jsx";
 
@@ -206,6 +207,14 @@ function AppContent() {
         element={
           <ProtectedRoute>
             <AdminReviews />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="footer"
+        element={
+          <ProtectedRoute>
+            <AdminFooter />
           </ProtectedRoute>
         }
       />

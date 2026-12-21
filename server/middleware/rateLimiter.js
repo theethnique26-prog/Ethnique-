@@ -1,13 +1,16 @@
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 /**
- * Helper to safely extract client IP behind proxies or directly
+ * Helper to safely derive normalized IP key using Express req.ip
+ * (never trusts raw spoofable x-forwarded-for headers directly).
  */
-const getClientIp = (req) => {
-  if (req.headers["x-forwarded-for"]) {
-    return req.headers["x-forwarded-for"].split(",")[0].trim();
+const getClientIpKey = (req) => {
+  const ip = req.ip || req.socket?.remoteAddress || "127.0.0.1";
+  try {
+    return ipKeyGenerator(ip);
+  } catch {
+    return ip;
   }
-  return req.socket?.remoteAddress || req.ip || "unknown-ip";
 };
 
 /**
@@ -15,10 +18,11 @@ const getClientIp = (req) => {
  * Allows up to 300 requests per 15 minutes per IP.
  */
 const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   limit: 300,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  keyGenerator: getClientIpKey,
   message: {
     success: false,
     message: "Too many requests from this IP. Please try again after 15 minutes.",
@@ -34,14 +38,14 @@ const apiLimiter = rateLimit({
  * Allows at most 5 OTP send requests per 10 minutes per IP & phone number.
  */
 const otpSendLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000, // 10 minutes
+  windowMs: 10 * 60 * 1000,
   limit: 5,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   keyGenerator: (req) => {
     const rawPhone = req.body?.phone || "";
     const cleanDigits = rawPhone.toString().replace(/\D/g, "").slice(-10);
-    const ip = getClientIp(req);
+    const ip = getClientIpKey(req);
     return cleanDigits ? `otp_send_${ip}_${cleanDigits}` : `otp_send_${ip}`;
   },
   message: {
@@ -60,14 +64,14 @@ const otpSendLimiter = rateLimit({
  * Allows at most 10 verification attempts per 15 minutes.
  */
 const otpVerifyLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   keyGenerator: (req) => {
     const rawPhone = req.body?.phone || "";
     const cleanDigits = rawPhone.toString().replace(/\D/g, "").slice(-10);
-    const ip = getClientIp(req);
+    const ip = getClientIpKey(req);
     return cleanDigits ? `otp_verify_${ip}_${cleanDigits}` : `otp_verify_${ip}`;
   },
   message: {
@@ -83,16 +87,17 @@ const otpVerifyLimiter = rateLimit({
 /**
  * 4. General Auth Rate Limiter
  * Protects login and signup endpoints from password guessing and credential stuffing.
- * Allows at most 15 requests per 15 minutes.
  */
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   limit: 15,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   keyGenerator: (req) => {
-    const ip = getClientIp(req);
-    const emailOrPhone = (req.body?.email || req.body?.phone || "").trim().toLowerCase();
+    const ip = getClientIpKey(req);
+    const emailOrPhone = String(req.body?.email || req.body?.phone || req.body?.identifier || "")
+      .trim()
+      .toLowerCase();
     return emailOrPhone ? `auth_${ip}_${emailOrPhone}` : `auth_${ip}`;
   },
   message: {
@@ -105,9 +110,28 @@ const authLimiter = rateLimit({
   },
 });
 
+/**
+ * 5. Public Form / Abuse Limiter (appointments, feedback, order actions, uploads)
+ */
+const publicWriteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: getClientIpKey,
+  message: {
+    success: false,
+    message: "Too many submissions from this IP. Please try again later.",
+  },
+  handler: (req, res, next, options) => {
+    return res.status(options.statusCode).json(options.message);
+  },
+});
+
 module.exports = {
   apiLimiter,
   otpSendLimiter,
   otpVerifyLimiter,
   authLimiter,
+  publicWriteLimiter,
 };

@@ -43,5 +43,13 @@ export const getShareableUrl = (path = "") => {
 
 export const getProductionShareableUrl = (path = "") => {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  let envSite = import.meta.env.VITE_SITE_URL;
+  if (
+    envSite &&
+    typeof envSite === "string" &&
+    !/localhost|127\.0\.0\.1/i.test(envSite)
+  ) {
+    return `${envSite.trim().replace(/\/+$/, "")}${cleanPath}`;
+  }
   return `${PRODUCTION_SITE_URL}${cleanPath}`;
 };

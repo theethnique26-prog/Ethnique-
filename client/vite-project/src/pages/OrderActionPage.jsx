@@ -29,6 +29,7 @@ export default function OrderActionPage() {
   const { orderId } = useParams();
   const [searchParams] = useSearchParams();
   const initialAction = searchParams.get("action") || "confirm";
+  const actionToken = searchParams.get("t") || "";
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -46,7 +47,8 @@ export default function OrderActionPage() {
   const fetchOrderDetails = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${API_BASE}/orders/action-info/${orderId}`);
+      const query = actionToken ? `?t=${encodeURIComponent(actionToken)}` : "";
+      const res = await fetch(`${API_BASE}/orders/action-info/${orderId}${query}`);
       const data = await res.json();
       if (data.success && data.order) {
         setOrder(data.order);
@@ -83,6 +85,7 @@ export default function OrderActionPage() {
         body: JSON.stringify({
           action: actionToRun,
           reason: finalReason,
+          token: actionToken,
         }),
       });
 
@@ -143,7 +146,7 @@ export default function OrderActionPage() {
     );
   }
 
-  const orderRef = order.orderId || order.orderRef || (order._id ? `ETH-2026-${order._id.slice(-4).toUpperCase()}` : "");
+  const orderRef = order.orderId || order.orderRef || (order._id ? `ETH-SAR-${order._id.slice(-4).toUpperCase()}` : "");
   const formattedTotal = Number(order.totalAmount || 0).toLocaleString("en-IN");
 
   return (

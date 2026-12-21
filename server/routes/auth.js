@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const express = require("express");
 const router = express.Router();
 const User = require("../models/User");
@@ -10,11 +11,32 @@ const {
   otpSendLimiter,
   otpVerifyLimiter,
 } = require("../middleware/rateLimiter");
+const {
+  timingSafeEqualStr,
+  sha256Hex,
+  safeErrorMessage,
+  cleanString,
+} = require("../utils/security");
+
+const GMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@gmail\.com$/i;
+const MAX_OTP_ATTEMPTS = 5;
+
+const signAuthToken = (user, roleOverride) => {
+  return jwt.sign(
+    {
+      id: user._id,
+      email: user.email,
+      role: roleOverride || user.role,
+    },
+    process.env.JWT_SECRET,
+    { algorithm: "HS256", expiresIn: "7d" }
+  );
+};
 
 // Helper to strip non-digit formatting characters and extract 10-digit Indian mobile
 const cleanPhone = (phoneStr) => {
   if (!phoneStr) return "";
-  let digits = phoneStr.toString().replace(/[\s\-\(\)\.]/g, "").replace(/^\+?91/, "");
+  let digits = String(phoneStr).replace(/[\s\-\(\)\.]/g, "").replace(/^\+?91/, "");
   if (digits.length > 10) {
     digits = digits.slice(-10);
   }
@@ -24,76 +46,87 @@ const cleanPhone = (phoneStr) => {
 // SIGNUP
 router.post("/signup", authLimiter, async (req, res) => {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password } = req.body || {};
 
-    if (!name || !name.trim() || !email || !email.trim() || !phone || !phone.trim() || !password || !password.trim()) {
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      typeof email !== "string" ||
+      !email.trim() ||
+      typeof phone !== "string" ||
+      !phone.trim() ||
+      typeof password !== "string" ||
+      !password.trim()
+    ) {
       return res.status(400).json({
         success: false,
         msg: "All fields are required: Full Name, Email Address, Mobile Number, and Password",
       });
     }
 
-    const normalizedEmail = email ? email.trim().toLowerCase() : "";
-    const rawPhone = phone ? phone.trim() : "";
-    const cleanedDigits = cleanPhone(rawPhone).replace(/^\+91/, "");
+    if (password.trim().length < 8) {
+      return res.status(400).json({
+        success: false,
+        msg: "Password must be at least 8 characters long.",
+      });
+    }
 
-    if (normalizedEmail && !/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(normalizedEmail)) {
+    if (password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        msg: "Password is too long.",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const rawPhone = phone.trim();
+    const cleanedDigits = cleanPhone(rawPhone);
+
+    if (!GMAIL_REGEX.test(normalizedEmail)) {
       return res.status(400).json({
         success: false,
         msg: "Security restriction: Only @gmail.com email addresses are allowed.",
       });
     }
 
+    if (cleanedDigits.length !== 10 || !/^\d{10}$/.test(cleanedDigits)) {
+      return res.status(400).json({
+        success: false,
+        msg: "Please enter a valid 10-digit mobile number.",
+      });
+    }
+
     if (!process.env.JWT_SECRET) {
-      return res.status(500).json({ success: false, msg: "JWT secret missing" });
+      return res.status(500).json({ success: false, msg: "Authentication service unavailable" });
     }
 
-    // Check if user already exists by email or phone
-    const existingChecks = [];
-    if (normalizedEmail) {
-      existingChecks.push({ email: normalizedEmail });
-    }
-    if (cleanedDigits) {
-      existingChecks.push({ phone: cleanedDigits });
-      existingChecks.push({ phone: `+91${cleanedDigits}` });
-      existingChecks.push({ phone: rawPhone });
-    }
+    const existingUser = await User.findOne({
+      $or: [
+        { email: normalizedEmail },
+        { phone: cleanedDigits },
+        { phone: `+91${cleanedDigits}` },
+        { phone: rawPhone },
+      ],
+    });
 
-    if (existingChecks.length > 0) {
-      const existingUser = await User.findOne({ $or: existingChecks });
-      if (existingUser) {
-        const isEmailConflict = normalizedEmail && existingUser.email === normalizedEmail;
-        return res.status(400).json({
-          success: false,
-          msg: isEmailConflict
-            ? "An account with this email address already exists"
-            : "An account with this mobile number already exists",
-        });
-      }
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        msg: "An account with this email or mobile number already exists.",
+      });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Fallback email if only phone was provided
-    const userEmail = normalizedEmail || `${cleanedDigits || Date.now()}@ethnique.internal`;
+    const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = await User.create({
-      name: name.trim(),
-      email: userEmail,
-      phone: cleanedDigits || rawPhone || "",
+      name: cleanString(name, 100),
+      email: normalizedEmail,
+      phone: cleanedDigits,
       password: hashedPassword,
       role: "user",
     });
 
-    const token = jwt.sign(
-      {
-        id: user._id,
-        email: user.email,
-        role: user.role,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
-    );
+    const token = signAuthToken(user, "user");
 
     return res.status(201).json({
       success: true,
@@ -109,62 +142,73 @@ router.post("/signup", authLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error("SIGNUP ERROR:", err);
-    return res.status(500).json({ success: false, msg: err.message || "Server error" });
+    return res.status(500).json({
+      success: false,
+      msg: safeErrorMessage(err, "Unable to create account"),
+    });
   }
 });
 
 // LOGIN (Supports Email or Phone Number)
 router.post("/login", authLimiter, async (req, res) => {
   try {
-    const { email, phone, identifier, password } = req.body;
-    const inputIdentifier = (identifier || phone || email || "").trim();
+    const { email, phone, identifier, password } = req.body || {};
+    const rawIdentifier =
+      typeof identifier === "string"
+        ? identifier
+        : typeof phone === "string"
+        ? phone
+        : typeof email === "string"
+        ? email
+        : "";
+    const inputIdentifier = rawIdentifier.trim();
 
-    if (!inputIdentifier || !password) {
+    if (!inputIdentifier || typeof password !== "string" || !password) {
       return res.status(400).json({
         success: false,
         message: "Email or mobile number, and password are required",
       });
     }
 
-    const isEmailFormat = inputIdentifier.includes("@") || (Boolean(email) && email.includes("@"));
-    const normalizedEmail = (email || inputIdentifier).trim().toLowerCase();
-    const cleanedDigits = cleanPhone(inputIdentifier).replace(/^\+91/, "");
+    const isEmailFormat =
+      inputIdentifier.includes("@") || (typeof email === "string" && email.includes("@"));
+    const normalizedEmail = (typeof email === "string" && email.trim() ? email : inputIdentifier)
+      .trim()
+      .toLowerCase();
+    const cleanedDigits = cleanPhone(inputIdentifier);
     const adminEmail = process.env.ADMIN_EMAIL ? process.env.ADMIN_EMAIL.trim().toLowerCase() : "";
+    const adminPassword = process.env.ADMIN_PASSWORD || "";
 
-    // ==========================================
-    // SECURITY CHECK: Enforce @gmail.com only for email login
-    // ==========================================
-    if (isEmailFormat) {
-      const isGmail = /^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(normalizedEmail);
-      if (!isGmail) {
-        return res.status(400).json({
-          success: false,
-          message: "Security restriction: Only @gmail.com email addresses are allowed for login.",
-        });
-      }
+    if (isEmailFormat && !GMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Security restriction: Only @gmail.com email addresses are allowed for login.",
+      });
     }
 
     if (!process.env.JWT_SECRET) {
       return res.status(500).json({
         success: false,
-        message: "JWT secret is not configured",
+        message: "Authentication service unavailable",
       });
     }
 
     // ==========================
-    // ADMIN LOGIN (.env match)
+    // ADMIN LOGIN (.env match, constant-time)
     // ==========================
-    if (
-      adminEmail &&
-      (normalizedEmail === adminEmail || inputIdentifier.toLowerCase() === adminEmail) &&
-      password === process.env.ADMIN_PASSWORD
-    ) {
-      // Ensure admin exists in MongoDB for relational queries & profile actions
+    const isAdminEmailMatch =
+      Boolean(adminEmail) &&
+      (timingSafeEqualStr(normalizedEmail, adminEmail) ||
+        timingSafeEqualStr(inputIdentifier.toLowerCase(), adminEmail));
+    const isAdminPassMatch =
+      Boolean(adminPassword) && timingSafeEqualStr(password, adminPassword);
+
+    if (isAdminEmailMatch && isAdminPassMatch) {
       let adminUser = await User.findOne({ email: adminEmail });
       if (!adminUser) {
-        const hashedPassword = await bcrypt.hash(process.env.ADMIN_PASSWORD, 10);
+        const hashedPassword = await bcrypt.hash(adminPassword, 12);
         adminUser = await User.create({
-          name: process.env.ADMIN_NAME || "Admin",
+          name: cleanString(process.env.ADMIN_NAME || "Admin", 100),
           email: adminEmail,
           password: hashedPassword,
           role: "admin",
@@ -174,15 +218,7 @@ router.post("/login", authLimiter, async (req, res) => {
         await adminUser.save();
       }
 
-      const token = jwt.sign(
-        {
-          id: adminUser._id,
-          email: adminUser.email,
-          role: "admin",
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: "7d" }
-      );
+      const token = signAuthToken(adminUser, "admin");
 
       return res.json({
         success: true,
@@ -201,17 +237,11 @@ router.post("/login", authLimiter, async (req, res) => {
     // ==========================
     // USER / ADMIN LOGIN (Database check)
     // ==========================
-    const searchConditions = [];
-
-    if (isEmailFormat) {
-      searchConditions.push({ email: normalizedEmail });
-    } else {
-      searchConditions.push({ email: normalizedEmail });
-      if (cleanedDigits) {
-        searchConditions.push({ phone: cleanedDigits });
-        searchConditions.push({ phone: `+91${cleanedDigits}` });
-        searchConditions.push({ phone: inputIdentifier });
-      }
+    const searchConditions = [{ email: normalizedEmail }];
+    if (!isEmailFormat && cleanedDigits) {
+      searchConditions.push({ phone: cleanedDigits });
+      searchConditions.push({ phone: `+91${cleanedDigits}` });
+      searchConditions.push({ phone: inputIdentifier });
     }
 
     const user = await User.findOne({ $or: searchConditions });
@@ -219,7 +249,7 @@ router.post("/login", authLimiter, async (req, res) => {
     if (!user) {
       return res.status(400).json({
         success: false,
-        message: "Invalid credentials. Please check your email/mobile number and password.",
+        message: "Invalid credentials. Please check your login details and password.",
       });
     }
 
@@ -228,19 +258,11 @@ router.post("/login", authLimiter, async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({
         success: false,
-        message: "Invalid credentials. Please check your password.",
+        message: "Invalid credentials. Please check your login details and password.",
       });
     }
 
-    const token = jwt.sign(
-      {
-        id: user._id,
-        email: user.email,
-        role: user.role,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
-    );
+    const token = signAuthToken(user);
 
     return res.json({
       success: true,
@@ -258,7 +280,7 @@ router.post("/login", authLimiter, async (req, res) => {
     console.error("LOGIN ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Server error",
+      message: safeErrorMessage(err, "Login failed"),
     });
   }
 });
@@ -289,62 +311,60 @@ router.post("/send-otp", otpSendLimiter, async (req, res) => {
       });
     }
 
-    const cleanedDigits = cleanPhone(phone).replace(/^\+91/, "");
-    if (cleanedDigits.length < 10) {
+    const cleanedDigits = cleanPhone(phone);
+    if (!/^\d{10}$/.test(cleanedDigits)) {
       return res.status(400).json({
         success: false,
         message: "Please enter a valid 10-digit mobile number",
       });
     }
 
-    // If purpose is 'register', ensure mobile and email are provided and not already taken
     if (purpose === "register") {
-      if (!email || !email.trim()) {
+      if (typeof email !== "string" || !email.trim()) {
         return res.status(400).json({
           success: false,
           message: "Email address is required to create an account",
         });
       }
 
-      const existingUserPhone = await User.findOne({
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!GMAIL_REGEX.test(normalizedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: "Security restriction: Only @gmail.com email addresses are allowed.",
+        });
+      }
+
+      const existingUser = await User.findOne({
         $or: [
           { phone: cleanedDigits },
           { phone: `+91${cleanedDigits}` },
           { phone: `+91 ${cleanedDigits}` },
+          { email: normalizedEmail },
         ],
       });
-      if (existingUserPhone) {
+      if (existingUser) {
         return res.status(400).json({
           success: false,
-          message: "An account with this mobile number already exists. Please Sign In.",
-        });
-      }
-
-      const normalizedEmail = email.trim().toLowerCase();
-      const existingUserEmail = await User.findOne({ email: normalizedEmail });
-      if (existingUserEmail) {
-        return res.status(400).json({
-          success: false,
-          message: "An account with this email address already exists. Please Sign In.",
+          message: "An account with this mobile number or email already exists. Please Sign In.",
         });
       }
     }
 
-    // Generate random 6-digit numeric OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit OTP and store ONLY its SHA-256 hash
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const otpHash = sha256Hex(`${cleanedDigits}:${otp}`);
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes expiry
 
-    // Replace any existing active OTP for this phone
     await Otp.deleteMany({ phone: cleanedDigits });
     await Otp.create({
       phone: cleanedDigits,
-      otp,
+      otp: otpHash,
+      attempts: 0,
       expiresAt,
     });
 
-    // If an SMS Gateway is configured (e.g. FAST2SMS), dispatch real SMS:
     let smsDelivered = false;
-    let gatewayMessage = "";
     if (process.env.FAST2SMS_API_KEY) {
       try {
         const smsRes = await fetch("https://www.fast2sms.com/dev/bulkV2", {
@@ -361,48 +381,35 @@ router.post("/send-otp", otpSendLimiter, async (req, res) => {
           }),
         });
         const smsData = await smsRes.json();
-        console.log(`[FAST2SMS DISPATCH TO +91 ${cleanedDigits}]:`, smsData);
-
         if (smsData && smsData.return) {
           smsDelivered = true;
-        } else if (smsData && smsData.message) {
-          gatewayMessage = Array.isArray(smsData.message) ? smsData.message.join(", ") : smsData.message;
-          console.warn("[FAST2SMS NOTICE]:", gatewayMessage);
+        } else {
+          console.warn("[FAST2SMS NOTICE]: Delivery rejected by SMS gateway.");
         }
       } catch (smsErr) {
         console.error("[FAST2SMS GATEWAY ERROR]:", smsErr.message);
       }
     }
 
-    // Console log backup for debugging/testing
-    if (!process.env.FAST2SMS_API_KEY || !smsDelivered) {
-      console.log(`\n=============================================================`);
-      console.log(`[ETHNIQUE OTP] Code for +91 ${cleanedDigits}: >>> ${otp} <<<`);
-      if (!process.env.FAST2SMS_API_KEY) {
-        console.log(`(NOTE: To deliver real SMS to mobile handsets, add FAST2SMS_API_KEY in server/.env)`);
-      } else if (!smsDelivered && gatewayMessage) {
-        console.log(`(FAST2SMS Gateway Notice: ${gatewayMessage})`);
-      }
-      console.log(`=============================================================\n`);
+    // Never log OTP values in production
+    if (process.env.NODE_ENV !== "production" && !smsDelivered) {
+      console.log(`[ETHNIQUE DEV OTP] Code for +91 ${cleanedDigits}: ${otp}`);
     }
 
     const responseMessage = smsDelivered
       ? `Verification code sent to +91 ${cleanedDigits} via SMS`
-      : gatewayMessage
-      ? `Verification code: ${gatewayMessage}`
-      : `Verification code sent to +91 ${cleanedDigits}`;
+      : `Verification code generated for +91 ${cleanedDigits}`;
 
     return res.json({
       success: true,
       message: responseMessage,
       smsSent: smsDelivered,
-      gatewayNotice: gatewayMessage || undefined,
     });
   } catch (err) {
     console.error("SEND OTP ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Failed to send verification code",
+      message: safeErrorMessage(err, "Failed to send verification code"),
     });
   }
 });
@@ -418,14 +425,21 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
       });
     }
 
-    const cleanedDigits = cleanPhone(phone).replace(/^\+91/, "");
-    const trimmedOtp = otp.toString().trim();
+    const cleanedDigits = cleanPhone(phone);
+    const trimmedOtp = String(otp).trim();
 
-    const record = await Otp.findOne({ phone: cleanedDigits, otp: trimmedOtp });
+    if (!/^\d{10}$/.test(cleanedDigits) || !/^\d{6}$/.test(trimmedOtp)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid mobile number or verification code format.",
+      });
+    }
+
+    const record = await Otp.findOne({ phone: cleanedDigits });
     if (!record) {
       return res.status(400).json({
         success: false,
-        message: "Invalid verification code. Please check and try again.",
+        message: "Invalid or expired verification code. Please request a new code.",
       });
     }
 
@@ -437,10 +451,32 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
       });
     }
 
-    // OTP verified successfully - clear it
+    if ((record.attempts || 0) >= MAX_OTP_ATTEMPTS) {
+      await Otp.deleteOne({ _id: record._id });
+      return res.status(429).json({
+        success: false,
+        message: "Too many incorrect attempts. Please request a new verification code.",
+      });
+    }
+
+    const expectedHash = sha256Hex(`${cleanedDigits}:${trimmedOtp}`);
+    // Support constant-time hash comparison
+    if (!timingSafeEqualStr(record.otp, expectedHash)) {
+      record.attempts = (record.attempts || 0) + 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        await Otp.deleteOne({ _id: record._id });
+      } else {
+        await record.save();
+      }
+      return res.status(400).json({
+        success: false,
+        message: "Invalid verification code. Please check and try again.",
+      });
+    }
+
+    // OTP verified successfully - delete immediately (single-use)
     await Otp.deleteOne({ _id: record._id });
 
-    // Look up existing user
     let user = await User.findOne({
       $or: [
         { phone: cleanedDigits },
@@ -450,29 +486,35 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
     });
 
     if (!user) {
-      // All fields are required when creating a new account
-      if (!name || !name.trim()) {
+      if (typeof name !== "string" || !name.trim()) {
         return res.status(400).json({
           success: false,
           message: "Full Name is required to complete registration",
         });
       }
 
-      if (!email || !email.trim()) {
+      if (typeof email !== "string" || !email.trim()) {
         return res.status(400).json({
           success: false,
           message: "Email Address is required to complete registration",
         });
       }
 
-      if (!password || password.trim().length < 6) {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!GMAIL_REGEX.test(normalizedEmail)) {
         return res.status(400).json({
           success: false,
-          message: "Password is required (minimum 6 characters) to complete registration",
+          message: "Security restriction: Only @gmail.com email addresses are allowed.",
         });
       }
 
-      const normalizedEmail = email.trim().toLowerCase();
+      if (typeof password !== "string" || password.trim().length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: "Password is required (minimum 8 characters) to complete registration",
+        });
+      }
+
       const existingEmail = await User.findOne({ email: normalizedEmail });
       if (existingEmail) {
         return res.status(400).json({
@@ -481,24 +523,31 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
         });
       }
 
-      const hashedPassword = await bcrypt.hash(password.trim(), 10);
+      const hashedPassword = await bcrypt.hash(password.trim(), 12);
 
       user = await User.create({
-        name: name.trim(),
+        name: cleanString(name, 100),
         email: normalizedEmail,
         phone: cleanedDigits,
         password: hashedPassword,
         role: "user",
       });
     } else {
-      // Existing user logging in via phone OTP
       let needsSave = false;
-      if (name && name.trim() && (user.name.startsWith("Guest ") || user.name.startsWith("Patron "))) {
-        user.name = name.trim();
+      if (
+        typeof name === "string" &&
+        name.trim() &&
+        (user.name.startsWith("Guest ") || user.name.startsWith("Patron "))
+      ) {
+        user.name = cleanString(name, 100);
         needsSave = true;
       }
-      if (password && password.trim().length >= 6 && (!user.password || user.password.startsWith("phone_"))) {
-        user.password = await bcrypt.hash(password.trim(), 10);
+      if (
+        typeof password === "string" &&
+        password.trim().length >= 8 &&
+        (!user.password || user.password.startsWith("phone_"))
+      ) {
+        user.password = await bcrypt.hash(password.trim(), 12);
         needsSave = true;
       }
       if (needsSave) {
@@ -506,15 +555,7 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
       }
     }
 
-    const token = jwt.sign(
-      {
-        id: user._id,
-        email: user.email,
-        role: user.role,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
-    );
+    const token = signAuthToken(user);
 
     return res.json({
       success: true,
@@ -532,7 +573,7 @@ router.post("/verify-otp", otpVerifyLimiter, async (req, res) => {
     console.error("VERIFY OTP ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Failed to verify code",
+      message: safeErrorMessage(err, "Failed to verify code"),
     });
   }
 });

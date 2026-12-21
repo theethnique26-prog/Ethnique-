@@ -4,8 +4,8 @@ const Coupon = require("../models/Coupon");
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
 const adminAuth = require("../middleware/Adminauth");
+const { isValidObjectId, safeErrorMessage, cleanString } = require("../utils/security");
 
-// Initial Glam Clan coupons seed dataset
 const SEED_COUPONS = [
   {
     code: "JAYANT10",
@@ -139,7 +139,6 @@ const SEED_COUPONS = [
   },
 ];
 
-// Helper to seed initial coupons once only if database is completely empty
 const ensureCouponsSeeded = async () => {
   try {
     const count = await Coupon.countDocuments();
@@ -152,30 +151,27 @@ const ensureCouponsSeeded = async () => {
   }
 };
 
-// Seed once on module startup
 ensureCouponsSeeded();
 
-// Helper to parse optional user token without blocking unauthenticated requests
 const getOptionalUser = async (req) => {
   try {
     const authHeader = req.header("Authorization");
-    if (!authHeader) return null;
-    const token = authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : authHeader;
-    if (!token) return null;
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    return await User.findById(decoded.id);
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+    const token = authHeader.slice(7).trim();
+    if (!token || !process.env.JWT_SECRET) return null;
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+    return await User.findById(decoded.id).select("loyaltyPoints");
   } catch {
     return null;
   }
 };
 
-// =====================================
 // 1. GET ALL ACTIVE COUPONS (PUBLIC)
-// =====================================
 router.get("/", async (req, res) => {
   try {
     const coupons = await Coupon.find({ isActive: true }).sort({ popular: -1, createdAt: -1 });
-
     res.json({
       success: true,
       coupons,
@@ -189,13 +185,10 @@ router.get("/", async (req, res) => {
   }
 });
 
-// =====================================
 // 1B. GET ALL COUPONS (ADMIN)
-// =====================================
 router.get("/admin", adminAuth, async (req, res) => {
   try {
     const coupons = await Coupon.find().sort({ createdAt: -1 });
-
     res.json({
       success: true,
       coupons,
@@ -209,12 +202,10 @@ router.get("/admin", adminAuth, async (req, res) => {
   }
 });
 
-// =====================================
 // 2. VALIDATE COUPON AT CHECKOUT
-// =====================================
 router.post("/validate", async (req, res) => {
   try {
-    const { code, subtotal = 0 } = req.body;
+    const { code, subtotal = 0 } = req.body || {};
 
     if (!code || typeof code !== "string") {
       return res.status(400).json({
@@ -224,7 +215,16 @@ router.post("/validate", async (req, res) => {
       });
     }
 
-    const cleanCode = code.trim().toUpperCase();
+    const orderAmount = Number(subtotal);
+    if (!Number.isFinite(orderAmount) || orderAmount < 0) {
+      return res.status(400).json({
+        success: false,
+        valid: false,
+        message: "Invalid order subtotal.",
+      });
+    }
+
+    const cleanCode = code.trim().toUpperCase().slice(0, 40);
     const coupon = await Coupon.findOne({ code: cleanCode });
 
     if (!coupon) {
@@ -243,7 +243,6 @@ router.post("/validate", async (req, res) => {
       });
     }
 
-    // Check expiry if set
     if (coupon.expiryDate && new Date(coupon.expiryDate) < new Date()) {
       return res.status(400).json({
         success: false,
@@ -252,8 +251,6 @@ router.post("/validate", async (req, res) => {
       });
     }
 
-    // Check minimum order amount
-    const orderAmount = Number(subtotal) || 0;
     if (orderAmount < coupon.minOrderAmount) {
       const needed = coupon.minOrderAmount - orderAmount;
       return res.status(400).json({
@@ -263,7 +260,6 @@ router.post("/validate", async (req, res) => {
       });
     }
 
-    // Optional user tier validation
     const user = await getOptionalUser(req);
     const userPoints = user?.loyaltyPoints || 0;
 
@@ -283,7 +279,6 @@ router.post("/validate", async (req, res) => {
       });
     }
 
-    // Calculate discount amount
     let discountAmount = 0;
     let freeShipping = false;
 
@@ -324,14 +319,12 @@ router.post("/validate", async (req, res) => {
     res.status(500).json({
       success: false,
       valid: false,
-      message: error.message || "Failed to validate coupon",
+      message: safeErrorMessage(error, "Failed to validate coupon"),
     });
   }
 });
 
-// =====================================
 // 3. ADMIN: CREATE COUPON
-// =====================================
 router.post("/", adminAuth, async (req, res) => {
   try {
     const {
@@ -346,16 +339,31 @@ router.post("/", adminAuth, async (req, res) => {
       badge,
       popular,
       expiryDate,
-    } = req.body;
+    } = req.body || {};
 
-    if (!code || !title || !discountType || discountValue === undefined) {
+    if (!code || typeof code !== "string" || !title || typeof title !== "string" || !discountType || discountValue === undefined) {
       return res.status(400).json({
         success: false,
         message: "Code, title, discountType, and discountValue are required",
       });
     }
 
-    const cleanCode = code.trim().toUpperCase();
+    const numVal = Number(discountValue);
+    if (!Number.isFinite(numVal) || numVal < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "discountValue must be a non-negative number",
+      });
+    }
+
+    if (discountType === "percentage" && numVal > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Percentage discount cannot exceed 100%",
+      });
+    }
+
+    const cleanCode = code.trim().toUpperCase().slice(0, 40);
     const existing = await Coupon.findOne({ code: cleanCode });
     if (existing) {
       return res.status(400).json({
@@ -366,14 +374,14 @@ router.post("/", adminAuth, async (req, res) => {
 
     const coupon = new Coupon({
       code: cleanCode,
-      title,
-      description,
+      title: cleanString(title, 150),
+      description: cleanString(description || "", 500),
       discountType,
-      discountValue: Number(discountValue),
-      minOrderAmount: Number(minOrderAmount) || 0,
-      maxDiscount: maxDiscount ? Number(maxDiscount) : null,
+      discountValue: numVal,
+      minOrderAmount: Math.max(0, Number(minOrderAmount) || 0),
+      maxDiscount: maxDiscount ? Math.max(0, Number(maxDiscount)) : null,
       requiredTier: requiredTier || "all",
-      badge: badge || "Special Offer",
+      badge: cleanString(badge || "Special Offer", 60),
       popular: Boolean(popular),
       expiryDate: expiryDate ? new Date(expiryDate) : null,
     });
@@ -388,16 +396,18 @@ router.post("/", adminAuth, async (req, res) => {
     console.error("CREATE COUPON ERROR:", error);
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to create coupon",
+      message: safeErrorMessage(error, "Failed to create coupon"),
     });
   }
 });
 
-// =====================================
 // 4. ADMIN: TOGGLE COUPON STATUS
-// =====================================
 router.patch("/:id/toggle", adminAuth, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid coupon ID" });
+    }
+
     const coupon = await Coupon.findById(req.params.id);
     if (!coupon) {
       return res.status(404).json({ success: false, message: "Coupon not found" });
@@ -412,15 +422,18 @@ router.patch("/:id/toggle", adminAuth, async (req, res) => {
       message: `Coupon '${coupon.code}' is now ${coupon.isActive ? "active" : "deactivated"}.`,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error("TOGGLE COUPON ERROR:", error);
+    res.status(500).json({ success: false, message: safeErrorMessage(error, "Failed to update coupon") });
   }
 });
 
-// =====================================
 // 5. ADMIN: DELETE COUPON
-// =====================================
 router.delete("/:id", adminAuth, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid coupon ID" });
+    }
+
     const coupon = await Coupon.findByIdAndDelete(req.params.id);
     if (!coupon) {
       return res.status(404).json({ success: false, message: "Coupon not found" });
@@ -431,7 +444,8 @@ router.delete("/:id", adminAuth, async (req, res) => {
       message: "Coupon deleted successfully",
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error("DELETE COUPON ERROR:", error);
+    res.status(500).json({ success: false, message: safeErrorMessage(error, "Failed to delete coupon") });
   }
 });
 

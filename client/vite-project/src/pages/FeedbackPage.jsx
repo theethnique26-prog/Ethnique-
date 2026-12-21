@@ -38,6 +38,7 @@ export default function FeedbackPage() {
   const navigate = useNavigate();
 
   const orderParam = searchParams.get("order") || "";
+  const orderToken = searchParams.get("t") || "";
   const nameParam = searchParams.get("name") || "";
 
   const [loadingOrder, setLoadingOrder] = useState(false);
@@ -53,6 +54,7 @@ export default function FeedbackPage() {
   const [full, setFull] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [pointsAwarded, setPointsAwarded] = useState(0);
 
   // Fetch order context if order parameter provided
   useEffect(() => {
@@ -61,7 +63,11 @@ export default function FeedbackPage() {
     const fetchOrderContext = async () => {
       setLoadingOrder(true);
       try {
-        const res = await fetch(`${API_BASE}/reviews/order-context/${orderParam}`);
+        const token = localStorage.getItem("token");
+        const query = orderToken ? `?t=${encodeURIComponent(orderToken)}` : "";
+        const res = await fetch(`${API_BASE}/reviews/order-context/${orderParam}${query}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         const data = await res.json();
         if (data.success && data.order) {
           setOrderDetails(data.order);
@@ -80,7 +86,7 @@ export default function FeedbackPage() {
     };
 
     fetchOrderContext();
-  }, [orderParam]);
+  }, [orderParam, orderToken]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -96,6 +102,7 @@ export default function FeedbackPage() {
 
     setSubmitting(true);
     try {
+      const token = localStorage.getItem("token");
       const payload = {
         name: name.trim(),
         location: location.trim() || "India",
@@ -105,7 +112,7 @@ export default function FeedbackPage() {
         full: full.trim() || short.trim(),
         orderRef: orderDetails?.orderRef || (orderParam ? orderParam.slice(-6).toUpperCase() : ""),
         orderId: orderDetails?._id || (orderParam.length === 24 ? orderParam : undefined),
-        phone: orderDetails?.phone || "",
+        orderToken: orderToken || undefined,
         productName: orderDetails?.items?.[0]?.name || "",
       };
 
@@ -113,6 +120,7 @@ export default function FeedbackPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(payload),
       });
@@ -120,6 +128,7 @@ export default function FeedbackPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
+        setPointsAwarded(Number(data.pointsAwarded) || 0);
         setSubmitted(true);
         toast.success("Thank you! Your feedback has been received.");
       } else {
@@ -154,19 +163,21 @@ export default function FeedbackPage() {
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/60 text-left flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0">
-              <Crown size={20} />
+          {pointsAwarded > 0 && (
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/60 text-left flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0">
+                <Crown size={20} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-amber-900 dark:text-amber-300">
+                  +{pointsAwarded} Privilege Points Unlocked!
+                </p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-400/90 mt-0.5">
+                  Our atelier team will review your story and feature it on our homepage customer stories.
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-bold text-amber-900 dark:text-amber-300">
-                +100 Privilege Points Unlocked!
-              </p>
-              <p className="text-[11px] text-amber-700 dark:text-amber-400/90 mt-0.5">
-                Our atelier team will review your review and feature it on our homepage customer stories.
-              </p>
-            </div>
-          </div>
+          )}
 
           <div className="pt-2 flex flex-col sm:flex-row gap-3">
             <Link

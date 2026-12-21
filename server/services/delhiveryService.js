@@ -5,6 +5,9 @@
  * Supports both Live Delhivery One API and automatic Sandbox/Development mode.
  */
 
+const crypto = require("crypto");
+const { escapeHtml, signDocumentToken } = require("../utils/security");
+
 const DELHIVERY_BASE_URL_PROD = "https://track.delhivery.com";
 const DELHIVERY_BASE_URL_TEST = "https://staging-express.delhivery.com";
 
@@ -292,7 +295,7 @@ class DelhiveryService {
 
     // 2. Deterministic Simulated Delhivery Waybill (Sandbox Mode)
     // Generates genuine-format Delhivery AWB: 12-14 numeric digits
-    const mockWaybill = "33" + String(Date.now()).slice(-8) + String(Math.floor(10 + Math.random() * 90));
+    const mockWaybill = "33" + String(Date.now()).slice(-8) + String(crypto.randomInt(10, 100));
     
     return {
       success: true,
@@ -313,7 +316,7 @@ class DelhiveryService {
 
     if (this.token) {
       try {
-        const url = `${this.baseUrl}/api/v1/packages/json/?waybill=${waybill}`;
+        const url = `${this.baseUrl}/api/v1/packages/json/?waybill=${encodeURIComponent(waybill)}`;
         const response = await fetch(url, {
           method: "GET",
           headers: {
@@ -375,16 +378,26 @@ class DelhiveryService {
     const address = order?.shippingAddress || {};
     const items = order?.items || [];
     const isCod = order?.paymentMethod === "COD";
-    const orderRef = (order?._id?.toString() || "").slice(-8).toUpperCase();
+    const orderRef = order?.orderId || `ETH-SAR-${(order?._id?.toString() || "").slice(-4).toUpperCase()}`;
+    const safeWaybill = escapeHtml(waybill);
     const barcodeSvg = generateCode128Svg(waybill || "140923891023", 55, 2);
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(waybill || orderRef)}`;
+    let invoiceLinkHtml = "";
+    if (order?._id) {
+      try {
+        const { exp, sig } = signDocumentToken("invoice", order._id.toString());
+        invoiceLinkHtml = `<a href="/api/delhivery/invoice/${escapeHtml(order._id.toString())}?exp=${exp}&amp;sig=${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer" style="padding: 8px 16px; background: #6D1830; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 12px;">📄 Print Tax Invoice (Bill)</a>`;
+      } catch {
+        invoiceLinkHtml = "";
+      }
+    }
 
     return `
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Delhivery Shipping Label - ${waybill}</title>
+  <title>Delhivery Shipping Label - ${safeWaybill}</title>
   <style>
     @page { size: 4in 6in; margin: 0.2in; }
     body {
@@ -496,11 +509,7 @@ class DelhiveryService {
     <button onclick="window.print()" style="padding: 8px 16px; background: #000; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
       🖨️ Print Label (4x6 / Thermal)
     </button>
-    ${order?._id ? `
-      <a href="/api/delhivery/invoice/${order._id}" target="_blank" style="padding: 8px 16px; background: #6D1830; color: #fff; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 12px;">
-        📄 Print Tax Invoice (Bill)
-      </a>
-    ` : ""}
+    ${invoiceLinkHtml}
   </div>
 
   <div class="label-box">
@@ -518,14 +527,14 @@ class DelhiveryService {
         <div class="barcode-container">
           ${barcodeSvg}
         </div>
-        <div style="margin-top: 4px; font-weight: 900; font-size: 14px; letter-spacing: 1.5px; font-family: monospace;">AWB: ${waybill}</div>
-        <div style="font-size: 9px; color: #555;">Order ID: #${orderRef}</div>
+        <div style="margin-top: 4px; font-weight: 900; font-size: 14px; letter-spacing: 1.5px; font-family: monospace;">AWB: ${safeWaybill}</div>
+        <div style="font-size: 9px; color: #555;">Order ID: ${escapeHtml(orderRef)}</div>
       </div>
 
       <div class="routing-box">
         <div>
           <div>Destination Delivery Center:</div>
-          <div style="font-weight: bold; font-size: 14px;">${address.city?.toUpperCase() || "CHIPLUN"} (${address.pincode || "415604"})</div>
+          <div style="font-weight: bold; font-size: 14px;">${escapeHtml(address.city?.toUpperCase() || "CHIPLUN")} (${escapeHtml(address.pincode || "415604")})</div>
         </div>
         <div style="text-align: right;">
           <div>Est. Weight:</div>
@@ -536,14 +545,14 @@ class DelhiveryService {
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
         <div class="address-section">
           <div class="address-title">Ship To (Recipient):</div>
-          <div class="customer-name">${address.fullName || "Customer"}</div>
+          <div class="customer-name">${escapeHtml(address.fullName || "Customer")}</div>
           <div class="customer-address">
-            ${address.addressLine1 || ""}<br>
-            ${address.addressLine2 ? address.addressLine2 + "<br>" : ""}
-            ${address.city || ""}, ${address.state || "Maharashtra"}
+            ${escapeHtml(address.addressLine1 || "")}<br>
+            ${address.addressLine2 ? escapeHtml(address.addressLine2) + "<br>" : ""}
+            ${escapeHtml(address.city || "")}, ${escapeHtml(address.state || "Maharashtra")}
           </div>
-          <div class="pincode-highlight">PIN: ${address.pincode || ""}</div>
-          <div style="margin-top: 4px; font-weight: bold;">Phone: +91 ${address.phone ? address.phone.replace(/\D/g, "").slice(-10) : ""}</div>
+          <div class="pincode-highlight">PIN: ${escapeHtml(address.pincode || "")}</div>
+          <div style="margin-top: 4px; font-weight: bold;">Phone: +91 ${escapeHtml(address.phone ? address.phone.replace(/\D/g, "").slice(-10) : "")}</div>
         </div>
 
         <div style="text-align: center; margin-top: 10px;">
@@ -559,7 +568,7 @@ class DelhiveryService {
       </div>
 
       <div style="margin: 6px 0; font-size: 9px; border-top: 1px dashed #aaa; padding-top: 4px;">
-        <strong>Items (${items.length}):</strong> ${items.map(i => `${i.name} (x${i.quantity || 1})`).join(", ")}
+        <strong>Items (${items.length}):</strong> ${items.map(i => `${escapeHtml(i.name)} (x${Number(i.quantity) || 1})`).join(", ")}
       </div>
 
       <div class="footer">
@@ -589,8 +598,8 @@ class DelhiveryService {
     const address = order.shippingAddress || {};
     const items = order.items || [];
     const isCod = order.paymentMethod === "COD";
-    const orderRef = (order._id?.toString() || "").slice(-8).toUpperCase();
-    const invoiceNo = order.invoiceNo || "ETH-001";
+    const orderRef = order.orderId || `ETH-SAR-${(order._id?.toString() || "").slice(-4).toUpperCase()}`;
+    const invoiceNo = order.invoiceNo || `ETH-INV-SAR-${(order._id?.toString() || "").slice(-4).toUpperCase()}`;
     const invoiceDate = new Date(order.createdAt || Date.now()).toLocaleDateString("en-IN", {
       day: "numeric",
       month: "short",
@@ -617,7 +626,7 @@ class DelhiveryService {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Tax Invoice - ${invoiceNo}</title>
+  <title>Tax Invoice - ${escapeHtml(invoiceNo)}</title>
   <style>
     @page { size: A4; margin: 15mm; }
     body {
@@ -797,13 +806,13 @@ class DelhiveryService {
     <!-- Meta Details Grid -->
     <div class="meta-box">
       <div>
-        <div><strong>Invoice No:</strong> ${invoiceNo}</div>
-        <div><strong>Invoice Date:</strong> ${invoiceDate}</div>
-        <div><strong>Order Reference:</strong> #${orderRef}</div>
+        <div><strong>Invoice No:</strong> ${escapeHtml(invoiceNo)}</div>
+        <div><strong>Invoice Date:</strong> ${escapeHtml(invoiceDate)}</div>
+        <div><strong>Order ID:</strong> <strong style="color: #6D1830; font-family: monospace;">${escapeHtml(orderRef)}</strong></div>
       </div>
       <div>
         <div><strong>Logistics Partner:</strong> Delhivery Surface Express B2C</div>
-        <div><strong>Delhivery AWB Tracking:</strong> <strong style="color: #6D1830;">${order.waybill || "Assigned on Dispatch"}</strong></div>
+        <div><strong>Delhivery AWB Tracking:</strong> <strong style="color: #6D1830;">${escapeHtml(order.waybill || "Assigned on Dispatch")}</strong></div>
         <div><strong>Payment Mode:</strong> ${isCod ? "Cash on Delivery (COD)" : "Prepaid Online (Razorpay)"}</div>
       </div>
     </div>
@@ -820,11 +829,11 @@ class DelhiveryService {
       </div>
       <div>
         <div class="section-title">Billed &amp; Shipped To (Customer):</div>
-        <strong>${address.fullName || "Valued Patron"}</strong><br>
-        ${address.addressLine1 || ""}<br>
-        ${address.addressLine2 ? address.addressLine2 + "<br>" : ""}
-        ${address.city || ""}, ${address.state || "Maharashtra"} - ${address.pincode || ""}<br>
-        Phone: +91 ${address.phone ? address.phone.replace(/\D/g, "").slice(-10) : ""}<br>
+        <strong>${escapeHtml(address.fullName || "Valued Patron")}</strong><br>
+        ${escapeHtml(address.addressLine1 || "")}<br>
+        ${address.addressLine2 ? escapeHtml(address.addressLine2) + "<br>" : ""}
+        ${escapeHtml(address.city || "")}, ${escapeHtml(address.state || "Maharashtra")} - ${escapeHtml(address.pincode || "")}<br>
+        Phone: +91 ${escapeHtml(address.phone ? address.phone.replace(/\D/g, "").slice(-10) : "")}<br>
         Country: India
       </div>
     </div>
@@ -845,19 +854,20 @@ class DelhiveryService {
       </thead>
       <tbody>
         ${items.map((item, index) => {
-          const qty = item.quantity || 1;
-          const lineTotal = item.price * qty;
+          const qty = Number(item.quantity) || 1;
+          const unitPrice = Number(item.price) || 0;
+          const lineTotal = unitPrice * qty;
           const lineTaxable = Math.round((lineTotal / 1.05) * 100) / 100;
           return `
             <tr>
               <td>${index + 1}</td>
               <td>
-                <strong>${item.name}</strong><br>
+                <strong>${escapeHtml(item.name)}</strong><br>
                 <span style="font-size: 9px; color: #666;">Handloom Pure Saree • The Ethnique by Jayant</span>
               </td>
               <td style="text-align: center; font-family: monospace;">5208 / 5407</td>
               <td style="text-align: center;">${qty}</td>
-              <td style="text-align: right;">₹${item.price.toLocaleString("en-IN")}</td>
+              <td style="text-align: right;">₹${unitPrice.toLocaleString("en-IN")}</td>
               <td style="text-align: right;">₹${lineTaxable.toLocaleString("en-IN")}</td>
               <td style="text-align: right;">5%</td>
               <td style="text-align: right; font-weight: bold;">₹${lineTotal.toLocaleString("en-IN")}</td>

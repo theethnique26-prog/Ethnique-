@@ -401,14 +401,18 @@ function Checkout() {
     }
 
     try {
-      // 1. Create order on backend with calculated finalTotal
+      // 1. Create order on backend (server computes authoritative amount from DB)
       const res = await fetch(`${API_BASE}/payment/create-order`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`,
         },
-        body: JSON.stringify({ amount: finalTotal }),
+        body: JSON.stringify({
+          items: formattedItems,
+          couponCode: appliedCoupon?.code || "",
+          pointsRedeemed: pointsToUse,
+        }),
       });
 
       const data = await res.json();
@@ -417,9 +421,14 @@ function Checkout() {
         throw new Error(data.message || "Failed to initialize payment");
       }
 
+      const razorpayKey = data.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey) {
+        throw new Error("Payment gateway key is not configured.");
+      }
+
       // 2. Open Razorpay modal
       const options = {
-        key: data.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_TkwDYtq3UvXAHk",
+        key: razorpayKey,
         amount: data.amount || data.order?.amount,
         currency: data.currency || data.order?.currency || "INR",
         name: "Ethnique by Jayant",

@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Store,
   ExternalLink,
+  Link2,
 } from "lucide-react";
 
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -47,6 +48,11 @@ function AdminSidebar() {
       name: "Products",
       icon: Package,
       path: "/admin/products",
+    },
+    {
+      name: "Footer Links",
+      icon: Link2,
+      path: "/admin/footer",
     },
     {
       name: "Orders",

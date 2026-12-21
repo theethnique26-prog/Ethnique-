@@ -1,11 +1,18 @@
 const express = require("express");
+const jwt = require("jsonwebtoken");
 const router = express.Router();
 const Review = require("../models/Review");
 const Order = require("../models/Order");
 const User = require("../models/User");
 const adminAuth = require("../middleware/Adminauth");
+const { publicWriteLimiter } = require("../middleware/rateLimiter");
+const {
+  isValidObjectId,
+  verifyOrderActionToken,
+  safeErrorMessage,
+  cleanString,
+} = require("../utils/security");
 
-// Initial Seed Reviews
 const SEED_REVIEWS = [
   {
     name: "Priya Sharma",
@@ -63,14 +70,28 @@ const ensureReviewsSeeded = async () => {
 
 ensureReviewsSeeded();
 
-// =====================================
+const getOptionalUserId = (req) => {
+  try {
+    const authHeader = req.header("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ") || !process.env.JWT_SECRET) return null;
+    const decoded = jwt.verify(authHeader.slice(7).trim(), process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+    return decoded?.id ? String(decoded.id) : null;
+  } catch {
+    return null;
+  }
+};
+
 // 1. GET ALL REVIEWS (Public)
-// =====================================
 router.get("/", async (req, res) => {
   try {
     res.set("Cache-Control", "public, max-age=60, s-maxage=180, stale-while-revalidate=600");
     await ensureReviewsSeeded();
-    const reviews = await Review.find({ isActive: true }).sort({ createdAt: -1 }).lean();
+    const reviews = await Review.find({ isActive: true })
+      .select("-customerEmail -customerPhone")
+      .sort({ createdAt: -1 })
+      .lean();
     res.json({
       success: true,
       reviews,
@@ -81,9 +102,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-// =====================================
 // 2. GET ALL REVIEWS (Admin - includes inactive)
-// =====================================
 router.get("/admin", adminAuth, async (req, res) => {
   try {
     await ensureReviewsSeeded();
@@ -98,41 +117,35 @@ router.get("/admin", adminAuth, async (req, res) => {
   }
 });
 
-// =====================================
-// 2.5 GET ORDER CONTEXT FOR FEEDBACK (Public)
-// =====================================
-router.get("/order-context/:orderRef", async (req, res) => {
+// 2.5 GET ORDER CONTEXT FOR FEEDBACK (Requires valid ObjectId + signed token or owner JWT; no phone exposed)
+router.get("/order-context/:orderRef", publicWriteLimiter, async (req, res) => {
   try {
     const { orderRef } = req.params;
-    let order = null;
-
-    if (orderRef && orderRef.match(/^[0-9a-fA-F]{24}$/)) {
-      order = await Order.findById(orderRef).populate("customer", "name email");
+    if (!isValidObjectId(orderRef)) {
+      return res.status(400).json({ success: false, message: "Invalid order reference" });
     }
 
-    if (!order && orderRef) {
-      const cleanRef = orderRef.trim().toUpperCase();
-      const allOrders = await Order.find()
-        .sort({ createdAt: -1 })
-        .limit(100)
-        .populate("customer", "name email");
+    const token = String(req.query.t || "").trim();
+    const userId = getOptionalUserId(req);
 
-      order = allOrders.find(
-        (o) =>
-          o._id.toString().toUpperCase().endsWith(cleanRef) ||
-          (o.waybill && o.waybill.toUpperCase() === cleanRef)
-      );
-    }
-
+    const order = await Order.findById(orderRef).populate("customer", "name");
     if (!order) {
       return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const isAuthorizedByToken = verifyOrderActionToken(orderRef, token);
+    const isOwner = userId && order.customer && String(order.customer._id || order.customer) === userId;
+
+    if (!isAuthorizedByToken && !isOwner) {
+      return res.status(403).json({ success: false, message: "Unauthorized order reference" });
     }
 
     res.json({
       success: true,
       order: {
         _id: order._id,
-        orderRef: order._id.toString().slice(-6).toUpperCase(),
+        orderId: order.orderId,
+        orderRef: order.orderId || `ETH-SAR-${order._id.toString().slice(-4).toUpperCase()}`,
         customerName: order.shippingAddress?.fullName || order.customer?.name || "",
         location:
           [order.shippingAddress?.city, order.shippingAddress?.state]
@@ -144,19 +157,19 @@ router.get("/order-context/:orderRef", async (req, res) => {
           price: i.price,
         })),
         orderStatus: order.orderStatus,
-        phone: order.shippingAddress?.phone || "",
       },
     });
   } catch (error) {
     console.error("GET ORDER CONTEXT ERROR:", error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: safeErrorMessage(error, "Failed to load order details"),
+    });
   }
 });
 
-// =====================================
-// 2.6 CUSTOMER FEEDBACK SUBMISSION (Public)
-// =====================================
-router.post("/feedback", async (req, res) => {
+// 2.6 CUSTOMER FEEDBACK SUBMISSION (Public, rate-limited, single-reward per delivered order)
+router.post("/feedback", publicWriteLimiter, async (req, res) => {
   try {
     const {
       name,
@@ -167,72 +180,97 @@ router.post("/feedback", async (req, res) => {
       rating,
       orderRef,
       orderId,
-      phone,
-      email,
+      orderToken,
       productName,
-    } = req.body;
+    } = req.body || {};
 
-    if (!name || (!short && !full)) {
+    if (typeof name !== "string" || !name.trim() || (!short && !full)) {
       return res.status(400).json({
         success: false,
         message: "Your name and feedback are required.",
       });
     }
 
-    const shortText = short && short.trim() ? short.trim() : (full ? full.trim().slice(0, 80) : "Cherished drape experience");
-    const fullText = full && full.trim() ? full.trim() : shortText;
+    const shortText =
+      typeof short === "string" && short.trim()
+        ? cleanString(short, 160)
+        : cleanString(full || "", 80) || "Cherished drape experience";
+    const fullText =
+      typeof full === "string" && full.trim() ? cleanString(full, 1500) : shortText;
+
+    const validOrderId = isValidObjectId(String(orderId || "")) ? String(orderId) : undefined;
 
     const review = new Review({
-      name: name.trim(),
-      location: location ? location.trim() : "India",
-      occasion: occasion ? occasion.trim() : "Festive Drape",
+      name: cleanString(name, 100),
+      location: cleanString(location || "India", 100) || "India",
+      occasion: cleanString(occasion || "Festive Drape", 80) || "Festive Drape",
       short: shortText,
       full: fullText,
       rating: Math.min(5, Math.max(1, Number(rating) || 5)),
       featured: false,
-      isActive: false, // Default false: Pending Admin Approval!
+      isActive: false, // Pending admin approval
       isCustomerFeedback: true,
-      orderRef: orderRef ? String(orderRef).trim().toUpperCase() : "",
-      orderId: orderId && orderId.match(/^[0-9a-fA-F]{24}$/) ? orderId : undefined,
-      customerPhone: phone ? String(phone).trim() : "",
-      customerEmail: email ? String(email).trim() : "",
-      productName: productName ? String(productName).trim() : "",
+      orderRef: cleanString(String(orderRef || ""), 30).toUpperCase(),
+      orderId: validOrderId,
+      productName: cleanString(String(productName || ""), 160),
     });
 
     await review.save();
 
-    // Reward customer with +100 Privilege Club Points if order is linked to their account
-    if (orderId && orderId.match(/^[0-9a-fA-F]{24}$/)) {
-      try {
-        const orderDoc = await Order.findById(orderId);
-        if (orderDoc && orderDoc.customer) {
-          await User.findByIdAndUpdate(orderDoc.customer, {
+    // Award +100 loyalty points ONLY ONCE per Delivered order, atomically, and only if authorized
+    let pointsAwarded = 0;
+    if (validOrderId) {
+      const userId = getOptionalUserId(req);
+      const tokenStr = typeof orderToken === "string" ? orderToken.trim() : "";
+      const hasValidToken = verifyOrderActionToken(validOrderId, tokenStr);
+
+      const filter = {
+        _id: validOrderId,
+        orderStatus: "Delivered",
+        feedbackRewarded: { $ne: true },
+      };
+
+      if (!hasValidToken && userId) {
+        filter.customer = userId;
+      }
+
+      if (hasValidToken || userId) {
+        const rewardedOrder = await Order.findOneAndUpdate(
+          filter,
+          { $set: { feedbackRewarded: true } },
+          { new: true }
+        );
+
+        if (rewardedOrder && rewardedOrder.customer) {
+          await User.findByIdAndUpdate(rewardedOrder.customer, {
             $inc: { loyaltyPoints: 100 },
           });
+          pointsAwarded = 100;
         }
-      } catch (err) {
-        console.error("Error crediting 100 loyalty points:", err.message);
       }
     }
 
     res.status(201).json({
       success: true,
-      message:
-        "Thank you! Your feedback has been received and +100 Privilege Points have been unlocked. Our team will review your story to feature it on our homepage.",
+      pointsAwarded,
+      message: pointsAwarded
+        ? "Thank you! Your feedback has been received and +100 Privilege Points have been unlocked. Our team will review your story to feature it on our homepage."
+        : "Thank you! Your feedback has been received. Our team will review your story to feature it on our homepage.",
       review,
     });
   } catch (error) {
     console.error("SUBMIT CUSTOMER FEEDBACK ERROR:", error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: safeErrorMessage(error, "Failed to submit feedback"),
+    });
   }
 });
 
-// =====================================
-// 3. CREATE REVIEW (Admin or Patron)
-// =====================================
+// 3. CREATE REVIEW (Admin)
 router.post("/", adminAuth, async (req, res) => {
   try {
-    const { name, location, occasion, short, full, rating } = req.body;
+    const { name, location, occasion, short, full, rating } = req.body || {};
 
     if (!name || !short || !full) {
       return res.status(400).json({
@@ -242,12 +280,12 @@ router.post("/", adminAuth, async (req, res) => {
     }
 
     const review = new Review({
-      name: name.trim(),
-      location: location ? location.trim() : "India",
-      occasion: occasion ? occasion.trim() : "Festive Drape",
-      short: short.trim(),
-      full: full.trim(),
-      rating: Number(rating) || 5,
+      name: cleanString(name, 100),
+      location: cleanString(location || "India", 100) || "India",
+      occasion: cleanString(occasion || "Festive Drape", 80) || "Festive Drape",
+      short: cleanString(short, 200),
+      full: cleanString(full, 1500),
+      rating: Math.min(5, Math.max(1, Number(rating) || 5)),
       featured: true,
       isActive: true,
     });
@@ -261,15 +299,20 @@ router.post("/", adminAuth, async (req, res) => {
     });
   } catch (error) {
     console.error("CREATE REVIEW ERROR:", error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: safeErrorMessage(error, "Failed to create review"),
+    });
   }
 });
 
-// =====================================
 // 4. TOGGLE REVIEW ACTIVE STATUS (Admin)
-// =====================================
 router.patch("/:id/toggle", adminAuth, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid review ID" });
+    }
+
     const review = await Review.findById(req.params.id);
     if (!review) {
       return res.status(404).json({ success: false, message: "Review not found" });
@@ -283,15 +326,21 @@ router.patch("/:id/toggle", adminAuth, async (req, res) => {
       review,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error("TOGGLE REVIEW ERROR:", error);
+    res.status(500).json({
+      success: false,
+      message: safeErrorMessage(error, "Failed to update review"),
+    });
   }
 });
 
-// =====================================
 // 4.5 TOGGLE REVIEW FEATURED STATUS (Admin)
-// =====================================
 router.patch("/:id/feature", adminAuth, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid review ID" });
+    }
+
     const review = await Review.findById(req.params.id);
     if (!review) {
       return res.status(404).json({ success: false, message: "Review not found" });
@@ -305,15 +354,21 @@ router.patch("/:id/feature", adminAuth, async (req, res) => {
       review,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error("FEATURE REVIEW ERROR:", error);
+    res.status(500).json({
+      success: false,
+      message: safeErrorMessage(error, "Failed to update review"),
+    });
   }
 });
 
-// =====================================
 // 5. DELETE REVIEW (Admin)
-// =====================================
 router.delete("/:id", adminAuth, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid review ID" });
+    }
+
     const review = await Review.findByIdAndDelete(req.params.id);
     if (!review) {
       return res.status(404).json({ success: false, message: "Review not found" });
@@ -325,7 +380,10 @@ router.delete("/:id", adminAuth, async (req, res) => {
     });
   } catch (error) {
     console.error("DELETE REVIEW ERROR:", error);
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: safeErrorMessage(error, "Failed to delete review"),
+    });
   }
 });
 

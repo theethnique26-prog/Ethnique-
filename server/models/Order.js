@@ -1,4 +1,6 @@
+const crypto = require("crypto");
 const mongoose = require("mongoose");
+const { generateOrderIdentifiers } = require("../utils/orderId");
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -14,6 +16,11 @@ const orderItemSchema = new mongoose.Schema(
     },
 
     sku: {
+      type: String,
+      default: "",
+    },
+
+    category: {
       type: String,
       default: "",
     },
@@ -160,12 +167,16 @@ const orderSchema = new mongoose.Schema(
       default: "",
     },
 
-    // Logistics & Delhivery Integration
+    // Logistics & Courier Information (for WhatsApp dispatch updates)
     shippingProvider: {
       type: String,
       default: "Delhivery",
     },
     waybill: {
+      type: String,
+      default: "",
+    },
+    trackingUrl: {
       type: String,
       default: "",
     },
@@ -185,17 +196,37 @@ const orderSchema = new mongoose.Schema(
       default: [],
     },
 
-    // Branded Fixed-Type Order ID (e.g. ETH-2026-0001)
+    // Branded Category-Based Order ID (e.g. ETH-COT-0001, ETH-PAI-0002)
     orderId: {
       type: String,
       unique: true,
       sparse: true,
     },
 
-    // Tax Invoice Number (e.g. ETH-INV-0001)
+    // Tax Invoice Number (e.g. ETH-INV-COT-0001)
     invoiceNo: {
       type: String,
       default: "",
+    },
+
+    // Payment replay protection (unique per verified Razorpay transaction)
+    razorpayOrderId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      default: undefined,
+    },
+    razorpayPaymentId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      default: undefined,
+    },
+
+    // Prevent repeated loyalty point farming on the same order review
+    feedbackRewarded: {
+      type: Boolean,
+      default: false,
     },
   },
   {
@@ -204,24 +235,15 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.pre("save", async function () {
-  const year = new Date().getFullYear();
-
-  if (!this.orderId) {
+  if (!this.orderId || !this.invoiceNo) {
     try {
-      const count = await this.constructor.countDocuments();
-      this.orderId = `ETH-${year}-${String(count + 1).padStart(4, "0")}`;
+      const generated = await generateOrderIdentifiers(this.constructor, this.items);
+      if (!this.orderId) this.orderId = generated.orderId;
+      if (!this.invoiceNo) this.invoiceNo = generated.invoiceNo;
     } catch {
-      const fallbackNum = Math.floor(1000 + Math.random() * 9000);
-      this.orderId = `ETH-${year}-${fallbackNum}`;
-    }
-  }
-
-  if (!this.invoiceNo) {
-    try {
-      const count = await this.constructor.countDocuments();
-      this.invoiceNo = `ETH-INV-${String(count + 1).padStart(4, "0")}`;
-    } catch {
-      this.invoiceNo = `ETH-INV-0001`;
+      const fallbackNum = crypto.randomInt(1000, 10000);
+      if (!this.orderId) this.orderId = `ETH-SAR-${fallbackNum}`;
+      if (!this.invoiceNo) this.invoiceNo = `ETH-INV-SAR-${fallbackNum}`;
     }
   }
 });

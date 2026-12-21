@@ -1,20 +1,31 @@
+const crypto = require("crypto");
 const express = require("express");
 const router = express.Router();
 const Appointment = require("../models/Appointment");
 const adminAuth = require("../middleware/Adminauth");
+const { publicWriteLimiter } = require("../middleware/rateLimiter");
 const {
   sendAppointmentNotification,
   buildGoogleCalendarUrl,
 } = require("../utils/emailService");
+const { isValidObjectId, safeErrorMessage, cleanString } = require("../utils/security");
 
-// Helper to generate unique booking reference
+const ALLOWED_SESSION_TYPES = new Set([
+  "Virtual Video Drape",
+  "In-Store Private Styling",
+  "Bridal Trousseau Curation",
+  "Custom Blouse & Fall-Pico Consultation",
+]);
+
+const ALLOWED_STATUSES = new Set(["Confirmed", "Pending", "Completed", "Cancelled"]);
+
 const generateBookingRef = () => {
-  const randomNum = Math.floor(10000 + Math.random() * 90000);
+  const randomNum = crypto.randomInt(10000, 100000);
   return `APT-${randomNum}`;
 };
 
 // 1. PUBLIC: Book a Video Drape or In-Store Consultation
-router.post("/book", async (req, res) => {
+router.post("/book", publicWriteLimiter, async (req, res) => {
   try {
     const {
       clientName,
@@ -25,39 +36,47 @@ router.post("/book", async (req, res) => {
       date,
       timeSlot,
       notes,
-    } = req.body;
+    } = req.body || {};
 
-    if (!clientName || !clientPhone || !date || !timeSlot) {
+    if (
+      typeof clientName !== "string" ||
+      !clientName.trim() ||
+      typeof clientPhone !== "string" ||
+      !clientPhone.trim() ||
+      typeof date !== "string" ||
+      !date.trim() ||
+      typeof timeSlot !== "string" ||
+      !timeSlot.trim()
+    ) {
       return res.status(400).json({
         success: false,
         message: "Name, phone number, preferred date, and time slot are required.",
       });
     }
 
+    const safeSessionType = ALLOWED_SESSION_TYPES.has(sessionType)
+      ? sessionType
+      : "Virtual Video Drape";
+
     const bookingRef = generateBookingRef();
 
     const appointment = await Appointment.create({
       bookingRef,
-      clientName: clientName.trim(),
-      clientEmail: (clientEmail || "client@ethnique.concierge").trim(),
-      clientPhone: clientPhone.trim(),
-      sessionType: sessionType || "Virtual Video Drape",
-      consultationFocus: consultationFocus || "General Saree Styling",
-      date,
-      timeSlot,
-      notes: (notes || "").trim(),
+      clientName: cleanString(clientName, 120),
+      clientEmail: cleanString(clientEmail || "client@ethnique.concierge", 160),
+      clientPhone: cleanString(clientPhone, 20),
+      sessionType: safeSessionType,
+      consultationFocus: cleanString(consultationFocus || "General Saree Styling", 120),
+      date: cleanString(date, 30),
+      timeSlot: cleanString(timeSlot, 30),
+      notes: cleanString(notes || "", 1000),
       status: "Confirmed",
     });
 
-    console.log(
-      `[APPOINTMENT BOOKED] Ref: ${bookingRef} | Client: ${appointment.clientName} | Type: ${appointment.sessionType} | Slot: ${date} @ ${timeSlot}`
-    );
-
     const googleCalendarUrl = buildGoogleCalendarUrl(appointment);
 
-    // Send email notification to Admin with .ics invite and calendar block link
     sendAppointmentNotification(appointment).catch((err) => {
-      console.error("[EMAIL NOTIFICATION FAILED]:", err);
+      console.error("[EMAIL NOTIFICATION FAILED]:", err.message);
     });
 
     return res.status(201).json({
@@ -70,18 +89,22 @@ router.post("/book", async (req, res) => {
     console.error("APPOINTMENT BOOKING ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Failed to book appointment",
+      message: safeErrorMessage(err, "Failed to book appointment"),
     });
   }
 });
 
-// 2. ADMIN: Get all appointments (with optional date or status filter)
+// 2. ADMIN: Get all appointments
 router.get("/", adminAuth, async (req, res) => {
   try {
-    const { status, type } = req.query;
+    const { status, type } = req.query || {};
     const filter = {};
-    if (status) filter.status = status;
-    if (type) filter.sessionType = type;
+    if (typeof status === "string" && ALLOWED_STATUSES.has(status)) {
+      filter.status = status;
+    }
+    if (typeof type === "string" && ALLOWED_SESSION_TYPES.has(type)) {
+      filter.sessionType = type;
+    }
 
     const appointments = await Appointment.find(filter).sort({ createdAt: -1 });
 
@@ -94,23 +117,42 @@ router.get("/", adminAuth, async (req, res) => {
     console.error("GET APPOINTMENTS ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Failed to fetch appointments",
+      message: safeErrorMessage(err, "Failed to fetch appointments"),
     });
   }
 });
 
-// 3. ADMIN: Update appointment status (e.g. Completed, Rescheduled, Cancelled)
+// 3. ADMIN: Update appointment status
 router.patch("/:id", adminAuth, async (req, res) => {
   try {
-    const { status, notes } = req.body;
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid appointment ID",
+      });
+    }
+
+    const { status, notes } = req.body || {};
     const updateData = {};
-    if (status) updateData.status = status;
-    if (notes !== undefined) updateData.notes = notes;
+
+    if (status !== undefined) {
+      if (!ALLOWED_STATUSES.has(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid appointment status",
+        });
+      }
+      updateData.status = status;
+    }
+
+    if (notes !== undefined) {
+      updateData.notes = cleanString(notes, 1000);
+    }
 
     const appointment = await Appointment.findByIdAndUpdate(
       req.params.id,
       updateData,
-      { new: true }
+      { new: true, runValidators: true }
     );
 
     if (!appointment) {
@@ -129,7 +171,7 @@ router.patch("/:id", adminAuth, async (req, res) => {
     console.error("UPDATE APPOINTMENT ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Failed to update appointment",
+      message: safeErrorMessage(err, "Failed to update appointment"),
     });
   }
 });
@@ -137,6 +179,13 @@ router.patch("/:id", adminAuth, async (req, res) => {
 // 4. ADMIN: Delete appointment
 router.delete("/:id", adminAuth, async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid appointment ID",
+      });
+    }
+
     const appointment = await Appointment.findByIdAndDelete(req.params.id);
     if (!appointment) {
       return res.status(404).json({
@@ -153,7 +202,7 @@ router.delete("/:id", adminAuth, async (req, res) => {
     console.error("DELETE APPOINTMENT ERROR:", err);
     return res.status(500).json({
       success: false,
-      message: err.message || "Failed to delete appointment",
+      message: safeErrorMessage(err, "Failed to delete appointment"),
     });
   }
 });

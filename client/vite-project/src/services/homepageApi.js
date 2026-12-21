@@ -22,7 +22,20 @@ const homepageApi = {
       headers: headers(),
       body: JSON.stringify(data),
     });
+    return res.json();
+  },
 
+  async getFooterSettings() {
+    const res = await fetch(`${BASE}/footer`);
+    return res.json();
+  },
+
+  async updateFooterSettings(footerSettings) {
+    const res = await fetch(`${BASE}/footer`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ footerSettings }),
+    });
     return res.json();
   },
 };

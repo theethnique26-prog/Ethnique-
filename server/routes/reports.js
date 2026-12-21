@@ -193,7 +193,7 @@ router.get("/", adminAuth, async (req, res) => {
 
     res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Failed to generate reports",
     });
   }
 });

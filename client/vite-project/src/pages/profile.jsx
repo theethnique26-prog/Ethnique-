@@ -144,6 +144,33 @@ const Profile = () => {
     }
   };
 
+  const handleCustomerOrderAction = async (orderId, action) => {
+    try {
+      let reason = "";
+      if (action === "decline") {
+        const input = window.prompt(
+          "Please share why you want to cancel this order:",
+          "Ordered by mistake"
+        );
+        if (input === null) return;
+        reason = input.trim() || "Cancelled by customer from Profile";
+      }
+      const res = await orderApi.submitCustomerAction(orderId, action, reason);
+      if (res?.success) {
+        toast.success(
+          action === "confirm"
+            ? "Order confirmed! Thank you."
+            : "Order cancelled as requested."
+        );
+        await fetchMyOrders();
+      } else {
+        toast.error(res?.message || "Could not update order");
+      }
+    } catch (err) {
+      toast.error(err.message || "Could not update order");
+    }
+  };
+
   const updateProfile = async () => {
     if (!newName.trim()) {
       toast.error("Full Name is required");
@@ -378,9 +405,9 @@ const Profile = () => {
                   {/* Order Header */}
                   <div className="flex flex-wrap justify-between items-start gap-4 pb-4 border-b border-gray-200/60 dark:border-[#2C1F32]">
                     <div>
-                      <span className="text-xs text-gray-500 dark:text-gray-400">Order Ref</span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400">Order ID</span>
                       <p className="font-mono font-bold text-sm text-gray-900 dark:text-white">
-                        #{order._id.slice(-8).toUpperCase()}
+                        {order.orderId || `ETH-SAR-${order._id.slice(-4).toUpperCase()}`}
                       </p>
                       <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                         {new Date(order.createdAt).toLocaleDateString("en-IN", {
@@ -466,6 +493,42 @@ const Profile = () => {
                     </div>
                     <ShippingTracker status={order.orderStatus} cancellationReason={order.cancellationReason} />
 
+                    {/* Direct Client Approval / Cancel Controls inside Profile */}
+                    {order.orderStatus === "Pending" &&
+                      (!order.customerConfirmation ||
+                        order.customerConfirmation === "Pending") && (
+                        <div className="mt-4 p-3.5 sm:p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                              Action Needed: Please confirm your order
+                            </p>
+                            <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                              Confirm so our Chiplun atelier can begin quality inspection and packing.
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCustomerOrderAction(order._id, "confirm")
+                              }
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer"
+                            >
+                              Confirm Order
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCustomerOrderAction(order._id, "decline")
+                              }
+                              className="px-3.5 py-2 rounded-xl border border-rose-300 bg-white dark:bg-[#1E1423] text-rose-700 dark:text-rose-300 hover:bg-rose-50 text-xs font-semibold transition cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                     {order.orderStatus === "Delivered" && (
                       <div className="mt-4 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                         <div className="flex items-center gap-3">
@@ -497,7 +560,7 @@ const Profile = () => {
                       </span>
                       <a
                         href={`https://wa.me/917387020612?text=${encodeURIComponent(
-                          `Hello Ethnique Concierge! ✨\n\nI have a query regarding my Order #${order._id.slice(-6).toUpperCase()}.\n• Status: ${order.orderStatus}${order.waybill ? `\n• Delhivery AWB: ${order.waybill}` : ""}\n• Customer: ${user?.name || ""}\n\nCould you please help me with updates?`
+                          `Hello Ethnique Concierge! ✨\n\nI have a query regarding my Order ${order.orderId || `ETH-SAR-${order._id.slice(-4).toUpperCase()}`}.\n• Status: ${order.orderStatus}${order.waybill ? `\n• ${order.shippingProvider || "Courier"} Tracking: ${order.waybill}` : ""}\n• Customer: ${user?.name || ""}\n\nCould you please help me with updates?`
                         )}`}
                         target="_blank"
                         rel="noreferrer"

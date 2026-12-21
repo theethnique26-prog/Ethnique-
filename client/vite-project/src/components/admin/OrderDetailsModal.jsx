@@ -38,8 +38,8 @@ function OrderDetailsModal({
               Order Details
             </h2>
 
-            <p className="text-gray-500">
-              #{order._id.slice(-8)}
+            <p className="text-gray-500 font-mono">
+              {order.orderId || `ETH-SAR-${order._id.slice(-4).toUpperCase()}`}
             </p>
           </div>
 
