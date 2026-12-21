@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from "react";
+import React, { useEffect, useState, useContext, useRef } from "react";
 import { Heart, ShoppingCart, Sparkles, ArrowRight, Eye, Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { WishlistContext } from "../context/Wishlistcontext";
@@ -13,6 +13,11 @@ import {
   saveCachedHomepage,
 } from "../services/catalogCache";
 
+const DEFAULT_COLLECTION_VIDEO_URL =
+  "https://res.cloudinary.com/djs5fhvwd/video/upload/v1788963902/reel6mp4_ilymwe.mp4";
+const DEFAULT_COLLECTION_POSTER_URL =
+  "https://res.cloudinary.com/djs5fhvwd/video/upload/so_1/reel6mp4_ilymwe.jpg";
+
 function SareeSection() {
   const { formatPrice } = useContext(CountryContext);
   // Instant render from cache: 0.00ms load time
@@ -23,6 +28,27 @@ function SareeSection() {
   const [featuredSection, setFeaturedSection] = useState(() => getCachedHomepage());
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [addedAnimId, setAddedAnimId] = useState(null);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const videoRef = useRef(null);
+
+  const activeVideoUrl =
+    (featuredSection?.videoUrl && featuredSection.videoUrl.trim()) ||
+    DEFAULT_COLLECTION_VIDEO_URL;
+  const activePosterUrl = activeVideoUrl.includes("cloudinary.com")
+    ? activeVideoUrl
+        .replace(/\.[a-zA-Z0-9]+(\?.*)?$/, ".jpg")
+        .replace("/video/upload/", "/video/upload/so_1/")
+    : DEFAULT_COLLECTION_POSTER_URL;
+
+  useEffect(() => {
+    setVideoFailed(false);
+    const el = videoRef.current;
+    if (el) {
+      el.muted = true;
+      el.load();
+      el.play().catch(() => {});
+    }
+  }, [activeVideoUrl]);
 
   useEffect(() => {
     fetchProducts();
@@ -149,17 +175,22 @@ function SareeSection() {
               group
             "
           >
-            {/* Background Video or Fallback Image */}
-            {featuredSection?.videoUrl ? (
+            {/* Background Video or Fallback Gradient */}
+            {!videoFailed ? (
               <video
+                ref={videoRef}
+                key={activeVideoUrl}
+                src={activeVideoUrl}
+                poster={activePosterUrl}
                 autoPlay
                 muted
                 loop
                 playsInline
+                preload="auto"
+                onCanPlay={(e) => e.currentTarget.play().catch(() => {})}
+                onError={() => setVideoFailed(true)}
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105"
-              >
-                <source src={featuredSection.videoUrl} type="video/mp4" />
-              </video>
+              />
             ) : (
               <div className="absolute inset-0 bg-gradient-to-br from-[#4A1020] via-[#2F0B15] to-[#120408]" />
             )}
