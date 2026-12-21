@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -51,6 +52,32 @@ function AppContent() {
 
   const isAdminRoute =
     location.pathname.startsWith("/admin");
+
+  useEffect(() => {
+    if (isAdminRoute) return;
+    if (typeof window === "undefined") return;
+    const isLocalhost =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+    if (isLocalhost) return;
+
+    const pagePath = `${location.pathname}${location.search}`;
+    if (typeof window.gtag === "function") {
+      window.gtag("event", "page_view", {
+        page_path: pagePath,
+        page_location: window.location.href,
+        page_title: document.title,
+      });
+    } else {
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({
+        event: "page_view",
+        page_path: pagePath,
+        page_location: window.location.href,
+        page_title: document.title,
+      });
+    }
+  }, [location.pathname, location.search, isAdminRoute]);
 
   return (
     <div className={!isAdminRoute ? "traditional-heritage-canvas selection:bg-[#D4B483]/30 selection:text-[#6D1830]" : ""}>
